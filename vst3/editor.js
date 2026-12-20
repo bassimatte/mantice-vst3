@@ -4,6 +4,7 @@
   const modes = ['Transport', 'MIDI', 'Free Run'];
   let restoring = true;
   let galleryUpdate;
+  let galleryLastRefresh;
   let audition = false;
   let blockedUntil = 0;
   let playingRequest = 0;
@@ -209,15 +210,18 @@
       }
     }
 
-    const synced = result.synced_at ? new Date(result.synced_at).toLocaleString() : '';
-    const fallback = result.fallbacks ? ' · Some presets use the bundled singing bowl for unavailable samples.' : '';
-    $('vst3-community-status').textContent = (synced ? 'Cached offline · Refreshed ' + synced : 'Bundled offline library') + fallback;
+    const synced = new Date(result.synced_at ?? NaN);
+    galleryLastRefresh = Number.isFinite(synced.getTime()) ? synced.toLocaleString() : null;
+    $('vst3-community-last-refresh').textContent = 'Last refreshed: ' + (galleryLastRefresh || 'Never');
+    $('vst3-community-fallbacks').textContent = result.fallbacks
+      ? 'Some presets use the bundled singing bowl for unavailable samples.' : '';
   }
 
   window.manticeHostGallery = (manual = false) => {
     if (galleryUpdate) return galleryUpdate;
     const button = $('vst3-refresh-community');
-    const info = $('vst3-community-status');
+    const offline = $('vst3-community-offline');
+    const message = $('vst3-community-message');
     button.disabled = true;
 
     galleryUpdate = (async () => {
@@ -228,10 +232,17 @@
           const cached = await api('/api/gallery');
           if (cached?.ok) showCommunityCatalog(cached);
         }
-        info.textContent = manual ? 'Refreshing public presets…' : 'Checking for preset updates…';
-        showCommunityCatalog(await api('/vst3/community/refresh', {method: 'POST'}));
+        message.textContent = manual ? 'Refreshing public presets…' : 'Checking for preset updates…';
+        const result = await api('/vst3/community/refresh', {method: 'POST'});
+        offline.hidden = result?.offline !== true;
+        if (!offline.hidden && galleryLoaded) {
+          message.textContent = galleryLastRefresh ? 'Showing cached presets.' : 'Showing bundled presets.';
+          return;
+        }
+        showCommunityCatalog(result);
+        message.textContent = '';
       } catch (error) {
-        info.textContent = error.message;
+        message.textContent = error.message;
         if (!galleryLoaded) $('gallery-grid').textContent = 'Community presets unavailable.';
       } finally {
         galleryUpdate = null;

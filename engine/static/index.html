@@ -747,7 +747,8 @@ main {
 .mantice-vst3 #vst3-help::backdrop { background: rgba(0,0,0,.65); }
 .mantice-vst3 #vst3-help p { margin: 10px 0; line-height: 1.5; }
 .mantice-vst3 .gallery-controls { flex-wrap: wrap; }
-#vst3-community-status { flex-basis: 100%; }
+#vst3-community-status { display: flex; flex: 0 0 100%; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; white-space: normal; }
+#vst3-community-offline { color: var(--danger); font-weight: 700; }
 
 .visualizer-container { position: relative; display: flex; gap: 4px; min-width: 0; }
 #visualizer-card[hidden], #vst3-visualizer-setting[hidden] { display: none; }
@@ -3485,7 +3486,12 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
       </select>
       <span class="gallery-count" id="gallery-count">0 presets</span>
       <button class="btn btn-outline" id="vst3-refresh-community" type="button" data-vst3-only>Refresh presets</button>
-      <span id="vst3-community-status" class="gallery-count" role="status" data-vst3-only></span>
+      <div id="vst3-community-status" class="gallery-count" role="status" data-vst3-only>
+        <span id="vst3-community-last-refresh">Last refreshed: Never</span>
+        <span id="vst3-community-offline" hidden>Offline</span>
+        <span id="vst3-community-message"></span>
+        <span id="vst3-community-fallbacks"></span>
+      </div>
     </div>
     <div class="gallery-discovery">
       <div class="gallery-grid" id="gallery-grid">

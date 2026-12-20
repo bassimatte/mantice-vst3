@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+from http.client import HTTPException
 import io
 import json
 import os
@@ -11,7 +12,7 @@ import secrets
 import socket
 import sys
 import threading
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -155,12 +156,14 @@ def start_editor(program):
     async def refresh_community():
         try:
             return gallery(await asyncio.to_thread(community.refresh))
-        except (URLError, TimeoutError, OSError):
-            return JSONResponse({"ok": False, "error": "Could not reach the public catalog. Showing offline presets."},
-                                status_code=503)
-        except (ValueError, KeyError, TypeError, RecursionError, yaml.YAMLError) as exc:
-            return JSONResponse({"ok": False, "error": f"Refresh failed. Showing offline presets. {exc}"},
+        except HTTPError as exc:
+            return JSONResponse({"ok": False, "error": f"GitHub could not refresh the catalog (HTTP {exc.code})."},
                                 status_code=502)
+        except (URLError, TimeoutError, ConnectionError, HTTPException):
+            return JSONResponse({"ok": False, "offline": True, "error": "Could not reach the public catalog."},
+                                status_code=503)
+        except (OSError, ValueError, KeyError, TypeError, RecursionError, yaml.YAMLError) as exc:
+            return JSONResponse({"ok": False, "error": f"Refresh failed. {exc}"}, status_code=502)
 
     @application.get("/api/preset/load")
     async def preset(path: str):

@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 import tempfile
 import unittest
@@ -95,7 +96,12 @@ class CommunityTests(unittest.TestCase):
             voice = self.program.Program()
             voice.configure(packed)
             expected = voice.render(512, 48000, 0, True)
-            self.library.refresh()
+            check_time = datetime(2099, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+            with mock.patch.object(self.community, "datetime", wraps=datetime) as clock:
+                clock.now.return_value = check_time
+                checked = self.library.refresh()
+            self.assertEqual(checked["synced_at"], check_time.isoformat())
+            self.assertEqual(reopened.snapshot(), checked)
             self.assertEqual(self.requests[-1], (self.community.API + "/commits/main", "a" * 40))
 
         second, _, _ = self.fixture("bronze", 61, "b", "Bronze")

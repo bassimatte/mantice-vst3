@@ -294,8 +294,15 @@ void testEditor(Host& host, bool refreshCommunity) {
         "'btn-first-guide','btn-deep-guide'].every(id=>!document.getElementById(id)?.getClientRects().length)"),
             "Website-only controls are visible inside the plug-in");
     evaluate(web, @"window.galleryRefreshCount = 0;"
+        "window.galleryLastRefresh = () => document.getElementById('vst3-community-last-refresh').textContent;"
+        "window.galleryIsOffline = () => !document.getElementById('vst3-community-offline').hidden;"
         "const nativeFetch = window.fetch.bind(window);"
+        "window.galleryResponse = (value, status = 200) => new Response(JSON.stringify(value),"
+        "  {status, headers:{'Content-Type':'application/json'}});"
         "window.fetch = (url, options) => {"
+        "  if (url === '/api/gallery' && window.galleryFixtureTime)"
+        "    return nativeFetch(url, options).then(response => response.json()).then(catalog =>"
+        "      window.galleryResponse({...catalog, synced_at: window.galleryFixtureTime}));"
         "  if (url !== '/vst3/community/refresh') return nativeFetch(url, options);"
         "  window.galleryRefreshCount++;"
         "  return window.testLiveGallery ? nativeFetch(url, options)"
@@ -313,14 +320,16 @@ void testEditor(Host& host, bool refreshCommunity) {
         evaluate(web, @"document.getElementById('gallery-close').click(); document.getElementById('btn-gallery').click()");
         require(waitForEditor(web, @"window.galleryRefreshCount === 1 && document.getElementById('vst3-refresh-community').disabled"),
                 "Reopening did not reuse the pending check");
-        evaluate(web, @"window.completeGalleryRefresh(new Response(JSON.stringify("
-            "{ok:false,error:'Offline test'}), {status:503,headers:{'Content-Type':'application/json'}}))");
-        require(waitForEditor(web, @"document.getElementById('vst3-community-status').textContent === 'Offline test'"
+        require(waitForEditor(web, @"window.galleryLastRefresh() === 'Last refreshed: Never' && !window.galleryIsOffline()"),
+                "The Gallery claimed a successful refresh or went offline before the first check finished");
+        evaluate(web, @"window.completeGalleryRefresh(window.galleryResponse({ok:false,offline:true}, 503))");
+        require(waitForEditor(web, @"window.galleryIsOffline() && window.galleryLastRefresh() === 'Last refreshed: Never'"
+            " && document.getElementById('vst3-community-message').textContent === 'Showing bundled presets.'"
             " && !document.getElementById('vst3-refresh-community').disabled"
             " && document.querySelectorAll('.gallery-card').length >= 58"),
                 "An offline refresh erased the local catalog or disabled retries");
     } else {
-        require(waitForEditor(web, @"document.getElementById('vst3-community-status').textContent.includes('Cached offline')"
+        require(waitForEditor(web, @"window.galleryLastRefresh() !== 'Last refreshed: Never' && !window.galleryIsOffline()"
             " && !document.getElementById('vst3-refresh-community').disabled"),
                 "Opening the Gallery did not synchronize the public catalog");
     }
@@ -328,20 +337,31 @@ void testEditor(Host& host, bool refreshCommunity) {
     evaluate(web, @"document.getElementById('vst3-refresh-community').click()");
     require(waitForEditor(web, @"window.galleryRefreshCount === 2"), "The manual refresh button did not check again");
     if (!refreshCommunity) {
-        evaluate(web, @"fetch('/api/gallery').then(r=>r.json()).then(catalog=>{"
-            "  catalog.synced_at = '2026-01-01T12:00:00Z';"
-            "  window.completeGalleryRefresh(new Response(JSON.stringify(catalog),"
-            "    {headers:{'Content-Type':'application/json'}}));"
+        evaluate(web, @"window.galleryFixtureTime = '2026-01-01T12:00:00Z';"
+            "fetch('/api/gallery').then(r=>r.json()).then(catalog=>{"
+            "  window.completeGalleryRefresh(window.galleryResponse(catalog));"
             "});");
     }
-    require(waitForEditor(web, @"document.getElementById('vst3-community-status').textContent.includes('Cached offline')"
+    require(waitForEditor(web, @"!window.galleryIsOffline() && (window.galleryFixtureTime"
+        " ? window.galleryLastRefresh() === 'Last refreshed: ' + new Date(window.galleryFixtureTime).toLocaleString()"
+        " : window.galleryLastRefresh() !== 'Last refreshed: Never')"
         " && !document.getElementById('vst3-refresh-community').disabled && currentParams.name === 'Smoke Test Patch'"),
-            "Manual refresh failed or changed the current patch");
+            "Manual refresh did not update the status or changed the current patch");
+    evaluate(web, @"window.galleryVerifiedTime = window.galleryLastRefresh()");
     evaluate(web, @"document.getElementById('gallery-close').click(); document.getElementById('btn-gallery').click()");
     require(waitForEditor(web, @"window.galleryRefreshCount === 3"), "Opening the Gallery again did not start a fresh check");
     if (!refreshCommunity) {
-        evaluate(web, @"window.completeGalleryRefresh(new Response(JSON.stringify("
-            "{ok:false,error:'Offline test'}), {status:503,headers:{'Content-Type':'application/json'}}))");
+        evaluate(web, @"window.completeGalleryRefresh(window.galleryResponse({ok:false,offline:true}, 503))");
+        require(waitForEditor(web, @"window.galleryIsOffline() && window.galleryLastRefresh() === window.galleryVerifiedTime"
+            " && document.getElementById('vst3-community-message').textContent === 'Showing cached presets.'"
+            " && document.querySelectorAll('.gallery-card').length >= 58"),
+                "Going offline after a refresh did not retain the cache and last refresh time");
+        evaluate(web, @"document.getElementById('vst3-refresh-community').click()");
+        require(waitForEditor(web, @"window.galleryRefreshCount === 4"), "The Gallery did not retry after going offline");
+        evaluate(web, @"window.completeGalleryRefresh(window.galleryResponse({ok:false,error:'GitHub rate limit'}, 502))");
+        require(waitForEditor(web, @"!window.galleryIsOffline() && window.galleryLastRefresh() === window.galleryVerifiedTime"
+            " && document.getElementById('vst3-community-message').textContent === 'GitHub rate limit'"),
+                "A GitHub response error was treated as a successful check or as offline");
     }
     require(view->removed() == kResultOk, "Editor did not detach");
     [window orderOut:nil];

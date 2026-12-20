@@ -150,16 +150,15 @@ class CommunityCatalog:
             for layer, key in patch_layers({"params": item["params"]})
         )
         data, etag = get(f"{API}/commits/main", 1024 * 1024, previous.get("etag") if assets_available else None)
-        updated_at = datetime.now(timezone.utc).isoformat()
         if data is None:
-            return self._save({**previous, "synced_at": updated_at})
+            return self._save(previous)
         commit = json.loads(data)
         revision = commit["sha"]
         tree = commit["commit"]["tree"]["sha"]
         if not GIT_SHA.fullmatch(revision) or not GIT_SHA.fullmatch(tree):
             raise ValueError("GitHub returned an invalid catalog revision.")
         if previous.get("tree") == tree and assets_available:
-            return self._save({**previous, "etag": etag, "synced_at": updated_at})
+            return self._save({**previous, "etag": etag})
         listing, _ = get(f"{API}/git/trees/{tree}?recursive=1", 4 * 1024 * 1024)
         listing = json.loads(listing)
         if listing.get("truncated"):
@@ -224,10 +223,10 @@ class CommunityCatalog:
             return relative
 
         presets = self._load_catalog(download(MANIFEST, 1024 * 1024, ROOT / MANIFEST), load_preset, resolve)
-        return self._save({"tree": tree, "etag": etag, "presets": presets, "synced_at": updated_at})
+        return self._save({"tree": tree, "etag": etag, "presets": presets})
 
     def _save(self, snapshot):
-        state = {**snapshot, "schema": CATALOG_SCHEMA}
+        state = {**snapshot, "schema": CATALOG_SCHEMA, "synced_at": datetime.now(timezone.utc).isoformat()}
         data = json.dumps(state, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
         if len(data) > SAVE_LIMIT:
             raise ValueError("The downloaded catalog exceeds its local size limit.")
