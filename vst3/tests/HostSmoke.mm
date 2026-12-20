@@ -202,7 +202,7 @@ bool waitForEditor(WKWebView* web, NSString* expression) {
     return false;
 }
 
-void testEditor(Host& host) {
+void testEditor(Host& host, bool refreshCommunity) {
     [NSApplication sharedApplication];
     auto* window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1160, 760)
                                               styleMask:NSWindowStyleMaskTitled
@@ -287,19 +287,33 @@ void testEditor(Host& host) {
     require(host.component->getState(&stored) == kResultOk, "Editor failed to save project state");
     require(std::string(stored.getData(), stored.getSize()).find("Smoke Test Patch") != std::string::npos,
             "The state from the editor did not reach the component");
+    require(waitForEditor(web, @"['connection-overlay','btn-share','btn-render-files','btn-support-settings','btn-problem',"
+        "'btn-first-guide','btn-deep-guide'].every(id=>!document.getElementById(id)?.getClientRects().length)"),
+            "Website-only controls are visible inside the plug-in");
+    evaluate(web, @"document.getElementById('btn-gallery').click()");
+    require(waitForEditor(web, @"document.querySelectorAll('.gallery-card').length >= 58"
+        " && !document.querySelector('[data-gallery-plays]')"
+        " && document.getElementById('vst3-refresh-community').getBoundingClientRect().width > 0"),
+            "The offline community gallery or refresh button did not load");
+    if (refreshCommunity) {
+        evaluate(web, @"document.getElementById('vst3-refresh-community').click()");
+        require(waitForEditor(web, @"document.getElementById('vst3-community-status').textContent.includes('Cached offline')"
+            " && !document.getElementById('vst3-refresh-community').disabled && currentParams.name === 'Smoke Test Patch'"),
+                "Public community refresh failed or changed the current patch");
+    }
     require(view->removed() == kResultOk, "Editor did not detach");
     [window orderOut:nil];
-    std::cout << "Editor painted both live visualizers, restored visibility, and passed patch edits to project state\n";
+    std::cout << "Editor verified the visualizer, project state, and community gallery\n";
 }
 }
 
 int main(int argc, char** argv) {
     @autoreleasepool {
         try {
-            require(argc >= 2, "Usage: mantice_smoke <MANTICE.vst3> [--editor]");
+            require(argc >= 2, "Usage: mantice_smoke <MANTICE.vst3> [--editor [--community]]");
             Host host(argv[1]);
             if (argc > 2) {
-                testEditor(host);
+                testEditor(host, argc > 3 && std::string(argv[3]) == "--community");
                 return 0;
             }
             const auto delay = host.processor->getLatencySamples();

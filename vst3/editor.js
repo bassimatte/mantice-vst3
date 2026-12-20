@@ -3,6 +3,8 @@
   const post = message => window.webkit.messageHandlers.mantice.postMessage(message);
   const modes = ['Transport', 'MIDI', 'Free Run'];
   let restoring = true;
+  let galleryRequest = 0;
+  let refreshing = false;
   let audition = false;
   let blockedUntil = 0;
   let playingRequest = 0;
@@ -187,31 +189,47 @@
     downloadAudio(await response.blob(), (currentParams.name || 'MANTICE') + '.yaml');
   };
 
-  window.manticeHostExport = async () => {
-    if (browserRender || !currentParams) return;
-    const controller = browserRender = new AbortController();
-    const isJourney = _morphingActive();
-    const params = collectParams();
-    const format = $('format').value;
-    const payload = isJourney ? _journeyPayload(false) : {params, format,
-      seed: selectedSeed(), hires: $('hires-toggle').dataset.state === '1',
-      normalize_loudness: $('normalize-loudness-toggle').dataset.state === '1'};
-    window.manticeHostStop();
-    setLiveIndicator(true);
-    status('Rendering audio…');
+  window.manticeHostGallery = async (refresh = false) => {
+    if (refreshing) return;
+    const token = ++galleryRequest;
+    const button = $('vst3-refresh-community');
+    const info = $('vst3-community-status');
+    if (refresh) {
+      refreshing = true;
+      button.disabled = true;
+      info.textContent = 'Refreshing public presets…';
+    }
     try {
-      const response = await fetch(isJourney ? '/vst3/render-journey' : '/vst3/render', {
-        method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(payload), signal: controller.signal
-      });
-      if (!response.ok) throw Error((await response.json()).error || 'Audio export failed');
-      downloadAudio(await response.blob(), (isJourney ? 'MANTICE Journey' : params.name || 'MANTICE') + '.' + format);
-      status('Audio is ready to save');
+      const result = await api(refresh ? '/vst3/community/refresh' : '/api/gallery', refresh ? {method: 'POST'} : {});
+      if (token !== galleryRequest) return;
+      if (!result.ok || !Array.isArray(result.presets)) throw Error(result.error || 'Community presets unavailable.');
+      galleryPresets = result.presets;
+      galleryLoaded = true;
+      if (refresh) closeGalleryDetail();
+      const others = allPresets.filter(preset => preset.source !== 'community');
+      allPresets = others.concat(galleryPresets.map(({id, name}) => ({id, name, category: 'community', source: 'community'})));
+      buildTagFilter();
+      renderPresetList();
+      filterGallery();
+      const synced = result.synced_at ? new Date(result.synced_at).toLocaleString() : '';
+      const fallback = result.fallbacks ? ' · Some presets use the bundled singing bowl for unavailable samples.' : '';
+      info.textContent = (synced ? 'Cached offline · Refreshed ' + synced : 'Bundled offline library') + fallback;
     } catch (error) {
-      status(controller.signal.aborted ? 'Download cancelled' : error.message);
+      if (token !== galleryRequest) return;
+      info.textContent = error.message;
+      if (!galleryLoaded && refresh) {
+        const cached = await api('/api/gallery');
+        if (cached.ok && token === galleryRequest) {
+          galleryPresets = cached.presets;
+          galleryLoaded = true;
+          filterGallery();
+        }
+      }
     } finally {
-      browserRender = null;
-      setLiveIndicator(false);
+      if (refresh) {
+        refreshing = false;
+        button.disabled = false;
+      }
     }
   };
 
@@ -305,11 +323,13 @@
     showMode = mode;
     $('btn-preview').title = 'Audition through the DAW [A]';
     $('btn-stop').title = 'Stop audition [S]';
-    $('btn-share').hidden = true;
-    $('btn-share').style.display = 'none';
-    document.querySelectorAll('#btn-report-problem, #app-version-link').forEach(item => {
-      item.style.display = 'none';
-    });
+    $('vst3-help-button').onclick = () => {
+      $('settings-dropdown').classList.remove('open');
+      $('vst3-help').showModal();
+    };
+    $('vst3-export-preset').onclick = () => window.manticeHostExportPreset();
+    $('vst3-refresh-community').onclick = () => window.manticeHostGallery(true);
+    $('duration').addEventListener('change', () => window.manticeHostSync());
   };
 
   function updateVisualizer(info) {

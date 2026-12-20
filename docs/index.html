@@ -736,6 +736,19 @@ main {
 }
 
 /* Visualizer */
+.mantice-vst3 [data-web-only], html:not(.mantice-vst3) [data-vst3-only] { display: none !important; }
+.mantice-vst3 #vst3-export-preset {
+  display: block; width: 100%; text-align: left; background: transparent; border: 0;
+}
+.mantice-vst3 #vst3-help {
+  width: min(400px, calc(100vw - 48px)); padding: 18px; color: var(--text);
+  background: var(--surface); border: 1px solid var(--border);
+}
+.mantice-vst3 #vst3-help::backdrop { background: rgba(0,0,0,.65); }
+.mantice-vst3 #vst3-help p { margin: 10px 0; line-height: 1.5; }
+.mantice-vst3 .gallery-controls { flex-wrap: wrap; }
+#vst3-community-status { flex-basis: 100%; }
+
 .visualizer-container { position: relative; display: flex; gap: 4px; min-width: 0; }
 #visualizer-card[hidden], #vst3-visualizer-setting[hidden] { display: none; }
 .mantice-vst3 .visualizer-container canvas { width: 0; }
@@ -2142,7 +2155,7 @@ button:disabled {
 </style>
 </head>
 <body>
-<dialog id="problem-dialog" aria-labelledby="problem-title">
+<dialog id="problem-dialog" data-web-only aria-labelledby="problem-title">
   <form id="problem-form">
     <h2 id="problem-title">Report a Problem</h2>
     <label>What went wrong? What did you expect?
@@ -2155,7 +2168,14 @@ button:disabled {
   </form>
 </dialog>
 
-<div id="connection-overlay">
+<dialog id="vst3-help" aria-labelledby="vst3-help-heading" data-vst3-only>
+  <h2 id="vst3-help-heading">MANTICE plug-in help</h2>
+  <p>Choose Transport to follow the DAW, MIDI to play from notes, or Free Run to play continuously.</p>
+  <p>Save your DAW project to keep the current patch and journey. Use Files to import or export a YAML preset.</p>
+  <p>Open the Gallery to browse offline. Refresh presets to download the current public library.</p>
+  <form method="dialog"><button class="btn" type="submit">Close</button></form>
+</dialog>
+<div id="connection-overlay" data-web-only>
   <div class="spinner"></div>
   <h2>MANTICE</h2>
   <p id="connection-msg">Connecting to engine…</p>
@@ -2196,19 +2216,21 @@ button:disabled {
     <div class="files-dropdown" id="files-dropdown">
       <div class="dropdown-section-label">Presets</div>
       <div class="file-menu-item" id="btn-restore">↺ Default</div>
-      <div class="file-menu-item" id="btn-share">🔗 Share</div>
+      <div class="file-menu-item" id="btn-share" data-web-only>🔗 Share</div>
       <div class="file-menu-item" id="btn-gallery">🎨 Gallery</div>
-      <div class="file-menu-item" id="btn-export">⬇ Download</div>
-      <div class="file-menu-item" id="btn-import-file">📂 Load</div>
+      <div class="file-menu-item" id="btn-export" data-web-only>⬇ Download</div>
+      <button class="file-menu-item" id="vst3-export-preset" data-vst3-only type="button">Export preset</button>
+      <div class="file-menu-item" id="btn-import-file">📂 Load preset</div>
       <input type="file" id="import-preset-input" accept=".yaml,.yml" style="display:none">
       <div class="settings-divider"></div>
-      <div class="dropdown-section-label">Export Audio</div>
+      <div class="dropdown-section-label" data-web-only>Export Audio</div>
       <div class="settings-row">
-        <span class="settings-label">Duration</span>
+        <span class="settings-label" data-web-only>Duration</span>
+        <label class="settings-label" for="duration" data-vst3-only>Automation duration</label>
         <input type="number" id="duration" value="60" min="5" max="3600" style="width:60px; font-size:11px; background:var(--surface); color:var(--text); border:1px solid var(--border); padding:2px 4px;">
         <span style="font-size:11px; color:var(--text-dim)">s</span>
       </div>
-      <div class="settings-row">
+      <div class="settings-row" data-web-only>
         <span class="settings-label">Format</span>
         <select id="format" style="font-size:11px; background:var(--surface); color:var(--text); border:1px solid var(--border); padding:2px 4px;">
           <option value="wav">WAV</option>
@@ -2217,17 +2239,17 @@ button:disabled {
           <option value="mp3">MP3</option>
         </select>
       </div>
-      <div class="settings-row">
+      <div class="settings-row" data-web-only>
         <span class="settings-label">Hi-Res</span>
         <div class="toggle" id="hires-toggle" title="48 kHz. WAV and FLAC preserve 24-bit samples."></div>
         <span style="font-size:10px; color:var(--text-dim)">48 kHz</span>
       </div>
-      <div class="settings-row">
+      <div class="settings-row" data-web-only>
         <span class="settings-label">Loudness</span>
         <div class="toggle on" id="normalize-loudness-toggle" data-state="1" title="Target −18 LUFS with at most +9 dB gain and a −1 dBTP ceiling"></div>
         <span id="normalize-loudness-label" style="font-size:10px; color:var(--text-dim)">Balanced</span>
       </div>
-      <div class="settings-row" style="margin-top:4px">
+      <div class="settings-row" style="margin-top:4px" data-web-only>
         <button class="btn btn-outline btn-render" id="btn-render-files" style="width:100%; font-size:11px; padding:5px 0">⬤ Render &amp; Download</button>
       </div>
     </div>
@@ -2250,23 +2272,26 @@ button:disabled {
         <input type="checkbox" id="vst3-show-visualizer" aria-controls="visualizer-card" checked>
       </div>
       <div class="settings-divider"></div>
-      <div class="settings-row">
+      <div class="settings-row" data-vst3-only>
+        <button class="settings-info-btn" id="vst3-help-button" type="button">Plug-in help</button>
+      </div>
+      <div class="settings-row" data-web-only>
         <button class="settings-info-btn" id="btn-docs-settings">ⓘ Info &amp; Docs</button>
       </div>
-      <div class="settings-row">
+      <div class="settings-row" data-web-only>
         <button class="settings-info-btn" id="btn-first-guide">◉ First Breath guide</button>
       </div>
-      <div class="settings-row">
+      <div class="settings-row" data-web-only>
         <button class="settings-info-btn" id="btn-deep-guide">◎ Deep Dive guides</button>
       </div>
-      <div class="settings-row">
+      <div class="settings-row" data-web-only>
         <button class="settings-info-btn" id="btn-problem" style="display:none">Report a Problem</button>
       </div>
-      <div class="settings-row">
+      <div class="settings-row" data-web-only>
         <a class="settings-info-btn" id="btn-support-settings" href="https://bassimatte.github.io/support/" target="_blank" rel="noopener" style="text-decoration:none;">♡ Support Mantice</a>
       </div>
       <div class="settings-divider"></div>
-      <div class="settings-row" style="justify-content:space-between;">
+      <div class="settings-row" style="justify-content:space-between;" data-web-only>
         <span class="settings-label" style="font-size:10px;">Code</span>
         <a id="app-version-link" href="https://github.com/bassimatte/mantice"
            target="_blank" rel="noopener"
@@ -2287,7 +2312,7 @@ button:disabled {
 </div>
 
 <!-- Docs Modal -->
-<div class="docs-overlay" id="docs-overlay">
+<div class="docs-overlay" id="docs-overlay" data-web-only>
   <div class="docs-modal">
     <div class="docs-header">
       <h2>Mantice</h2>
@@ -2947,7 +2972,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
 </div>
 
 <!-- First-time guide -->
-<div class="first-guide" id="first-guide" role="dialog" aria-modal="false" aria-labelledby="first-guide-title" aria-describedby="first-guide-copy">
+<div class="first-guide" id="first-guide" data-web-only role="dialog" aria-modal="false" aria-labelledby="first-guide-title" aria-describedby="first-guide-copy">
   <div class="first-guide-focus" id="first-guide-focus"></div>
   <div class="first-guide-card">
     <button class="first-guide-close" id="first-guide-close" aria-label="Close guide">✕</button>
@@ -3389,7 +3414,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
 </main>
 
 <!-- Voluntary support request — appears only after substantial hosted use -->
-<div class="docs-overlay" id="support-overlay" aria-hidden="true">
+<div class="docs-overlay" id="support-overlay" data-web-only aria-hidden="true">
   <div class="docs-modal support-modal" role="dialog" aria-modal="true" aria-labelledby="support-title" aria-describedby="support-copy">
     <div class="docs-header">
       <h2 id="support-title">Help keep Mantice online</h2>
@@ -3409,7 +3434,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
 </div>
 
 <!-- Website render information -->
-<div class="docs-overlay" id="render-info-overlay">
+<div class="docs-overlay" id="render-info-overlay" data-web-only>
   <div class="docs-modal render-info-modal" role="dialog" aria-modal="true" aria-labelledby="render-info-title">
     <div class="docs-header">
       <h2 id="render-info-title">Render &amp; Download</h2>
@@ -3454,11 +3479,13 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
         <option value="name">Name A–Z</option>
         <option value="complexity">Most complex</option>
         <option value="lowest">Deepest first</option>
-        <option value="popular">Most played</option>
-        <option value="remixed">Most remixed</option>
+        <option value="popular" data-web-only>Most played</option>
+        <option value="remixed" data-web-only>Most remixed</option>
         <option value="favorites">My favorites</option>
       </select>
       <span class="gallery-count" id="gallery-count">0 presets</span>
+      <button class="btn btn-outline" id="vst3-refresh-community" type="button" data-vst3-only>Refresh presets</button>
+      <span id="vst3-community-status" class="gallery-count" role="status" data-vst3-only></span>
     </div>
     <div class="gallery-discovery">
       <div class="gallery-grid" id="gallery-grid">
@@ -3474,6 +3501,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
 <script>
 // Keep startup errors until the service confirms that reporting is enabled.
 const errorMonitor = (() => {
+  if (typeof window !== 'undefined' && window.manticeVST3) return {start() {}, report() {}, action() {}};
   const pending = [], actions = [];
   let send, count = 0;
   const disabled = navigator.doNotTrack === '1' || navigator.globalPrivacyControl === true;
@@ -3916,6 +3944,7 @@ function initAnalytics() {
 }
 
 function trackUsage(eventName, properties = {}) {
+  if (window.manticeVST3) return false;
   errorMonitor.action(eventName);
   if (!analyticsIsConfigured()) return false;
   const schema = MANTICE_ANALYTICS_SCHEMA[eventName];
@@ -3931,7 +3960,7 @@ function trackUsage(eventName, properties = {}) {
   return true;
 }
 
-initAnalytics();
+if (!window.manticeVST3) initAnalytics();
 
 // ── Voluntary support prompt ────────────────────────────────────────────────
 // The counter is local to this browser. It estimates hosted synthesis work;
@@ -4364,17 +4393,17 @@ function renderPresetList() {
       ? `<div class="preset-item preset-item-shared active" id="shared-entry-item">🔗 ${sharedPresetEntry.name}</div>`
       : '';
     const onlineHtml = online.map(p =>
-      `<div class="preset-item" data-id="${p.id}" title="${p.name}">${p.name}</div>`
+      `<div class="preset-item" data-id="${p.id}" title="${escapeGalleryText(p.name)}">${escapeGalleryText(p.name)}</div>`
     ).join('');
     const localHtml = local.map(p =>
-      `<div class="preset-item" data-local-id="${p.localId}" title="${p.name}">📂 ${p.name}</div>`
+      `<div class="preset-item" data-local-id="${p.localId}" title="${escapeGalleryText(p.name)}">📂 ${escapeGalleryText(p.name)}</div>`
     ).join('');
 
     if (!ephemeralHtml && !onlineHtml && !localHtml) return '';
 
     const onlineSection = (ephemeralHtml || onlineHtml) ? `
       <details class="preset-category" open>
-        <summary>Online</summary>
+        <summary>${window.manticeVST3 ? 'Community library' : 'Online'}</summary>
         ${ephemeralHtml}${onlineHtml}
       </details>` : '';
     const localSection = localHtml ? `
@@ -4391,7 +4420,9 @@ function renderPresetList() {
 
   container.innerHTML = renderOfficialSection(official) + renderCommunitySection(community);
 
-  if (backendOffline) {
+  if (backendOffline && window.manticeVST3) {
+    container.textContent = 'Preset library unavailable. Reopen the plug-in to retry.';
+  } else if (backendOffline) {
     container.innerHTML = `<div style="padding:12px 10px; color:var(--text-dim); font-size:11px; line-height:1.5; border-bottom:1px solid var(--border); margin-bottom:8px;">
       ⚡ Demo mode — no backend.<br>
       Run <code style="color:var(--accent)">python main.py --gui</code> locally to use presets, Generate &amp; Render.
@@ -4981,7 +5012,7 @@ function buildLayerTabs(layers) {
   const tabs = $('layer-tabs');
   tabs.innerHTML = layers.map((l, i) => {
     const color = getLayerColor(l, i);
-    return `<button class="layer-tab ${i === activeLayerIdx ? 'active' : ''} ${l.muted ? 'muted' : ''}" data-idx="${i}" style="--layer-color:${color}">${l.name || 'Layer ' + i}<span class="layer-meter" id="layer-meter-${i}"></span></button>`;
+    return `<button class="layer-tab ${i === activeLayerIdx ? 'active' : ''} ${l.muted ? 'muted' : ''}" data-idx="${i}" style="--layer-color:${color}">${escapeGalleryText(l.name || 'Layer ' + i)}<span class="layer-meter" id="layer-meter-${i}"></span></button>`;
   }).join('');
   // Set CSS custom properties for layer colors
   layers.forEach((l, i) => {
@@ -5123,7 +5154,7 @@ function showLayerParams(layer) {
   // FM synthesis params — Volume at top, grouped by section
   const isJI = currentParams && currentParams.tuning_mode === 'ji';
   const snapWarn = isJI && layer._ji_snap_cents > 20
-    ? `<span class="ji-snap-warn" title="Snapped ${layer._ji_snap_cents}¢ from original">⚠ ${layer._ji_snap_cents}¢</span>`
+    ? `<span class="ji-snap-warn" title="Snapped ${escapeGalleryText(layer._ji_snap_cents)}¢ from original">⚠ ${escapeGalleryText(layer._ji_snap_cents)}¢</span>`
     : '';
   const rootRowHtml = isJI
     ? `<div class="param-row">
@@ -5137,7 +5168,7 @@ function showLayerParams(layer) {
       </div>`
     : `<div class="param-row">
         <label>Root Hz <button id="lp-root-snap" class="snap-btn${layer.rootSnap ? ' active' : ''}" title="Snap to semitones">♩</button></label>
-        <input type="range" id="lp-root" min="20" max="2000" step="0.1" value="${layer.root}" >
+        <input type="range" id="lp-root" min="20" max="2000" step="0.1" value="${escapeGalleryText(layer.root)}" >
         <span class="value" id="lp-root-val">${rootLabel(layer.root)}</span><span id="lp-root-cents" style="font-size:9px;color:var(--text-dim);margin-left:2px"></span>
       </div>`;
 
@@ -5221,7 +5252,7 @@ function showLayerParams(layer) {
       <div style="grid-column:2/4; display:flex; gap:3px; align-items:center;">
         <button id="fs-open-btn" title="Search Freesound.org" style="background:var(--bg); border:1px solid var(--border); color:var(--accent); padding:2px 5px; font-size:10px; cursor:pointer; border-radius:3px; flex-shrink:0;">🔍</button>
         <select id="lp-source" style="flex:1; min-width:0; background:var(--bg); border:1px solid var(--border); color:var(--text-lcd); padding:2px 4px; font-family:'Space Mono',monospace; font-size:10px;">
-          <option value="${layer.source || 'singing_bowl.ogg'}">${layer.source || 'singing_bowl.ogg'}</option>
+          <option value="${escapeGalleryText(layer.source || 'singing_bowl.ogg')}">${escapeGalleryText(layer.source || 'singing_bowl.ogg')}</option>
         </select>
       </div>
     </div>
@@ -5241,7 +5272,7 @@ function showLayerParams(layer) {
   ` + granularParams.map(p => `
     <div class="param-row">
       <label>${p.label}</label>
-      <input type="range" id="lp-${p.id}" min="${p.min}" max="${p.max}" step="${p.step}" value="${p.val}" >
+      <input type="range" id="lp-${p.id}" min="${p.min}" max="${p.max}" step="${p.step}" value="${escapeGalleryText(p.val)}" >
       <span class="value" id="lp-${p.id}-val">${Number(p.val).toFixed(p.step < 1 ? (p.step < 0.01 ? 3 : 2) : 0)}</span>
     </div>
   `).join('') + `
@@ -5371,12 +5402,12 @@ function showLayerParams(layer) {
       <label style="padding-top:5px;">Wavetable</label>
       <div style="grid-column:2/4; display:grid; gap:5px; min-width:0;">
         <select id="lp-wavetable-library" aria-label="Choose an available wavetable" style="width:100%; min-width:0; background:var(--bg); border:1px solid var(--border); color:var(--text-lcd); padding:5px 7px; font-family:'Space Mono',monospace; font-size:10px;">
-          <option value="${layer.wavetable_source || ''}" selected>${wavetableCurrentLabel ? `Current · ${wavetableCurrentLabel}` : 'Choose an available wavetable…'}</option>
+          <option value="${escapeGalleryText(layer.wavetable_source || '')}" selected>${wavetableCurrentLabel ? `Current · ${escapeGalleryText(wavetableCurrentLabel)}` : 'Choose an available wavetable…'}</option>
         </select>
         <div style="display:flex; gap:5px; flex-wrap:wrap;">
           <button id="lp-wavetable-import" class="btn btn-outline" type="button" title="Upload a WAV wavetable" style="margin:0; padding:4px 8px; flex:1 1 64px;">Upload</button>
-          <a id="lp-wavetable-create" href="https://www.carvetoy.online/" target="_blank" rel="noopener" class="btn btn-outline" title="Create a wavetable with CarveToy" style="margin:0; padding:4px 8px; flex:1 1 64px; text-align:center; text-decoration:none;">Create ↗</a>
-          <a id="lp-wavetable-search" href="https://freesound.org/search/?q=wavetable" target="_blank" rel="noopener" class="btn btn-outline" title="Search Freesound for wavetables" style="margin:0; padding:4px 8px; flex:1 1 64px; text-align:center; text-decoration:none;">Search ↗</a>
+          <a id="lp-wavetable-create" data-web-only href="https://www.carvetoy.online/" target="_blank" rel="noopener" class="btn btn-outline" title="Create a wavetable with CarveToy" style="margin:0; padding:4px 8px; flex:1 1 64px; text-align:center; text-decoration:none;">Create ↗</a>
+          <a id="lp-wavetable-search" data-web-only href="https://freesound.org/search/?q=wavetable" target="_blank" rel="noopener" class="btn btn-outline" title="Search Freesound for wavetables" style="margin:0; padding:4px 8px; flex:1 1 64px; text-align:center; text-decoration:none;">Search ↗</a>
         </div>
         <input id="lp-wavetable-file" type="file" accept="audio/wav,.wav" hidden>
       </div>
@@ -5396,7 +5427,7 @@ function showLayerParams(layer) {
     </div>
     ${wavetableParams.map(p => `<div class="param-row${p.scanRate ? ' scan-rate-row' : ''}">
       <label${p.help ? ` title="${p.help}"` : ''}>${p.id === 'root' && !isJI ? `Root Hz <button id="lp-root-snap" class="snap-btn${layer.rootSnap ? ' active' : ''}" title="Lock frequency to notes">♩</button>` : p.label}</label>
-      <input type="range" id="lp-${p.id}" min="${p.min}" max="${p.max}" step="${p.step}" value="${p.val}">
+      <input type="range" id="lp-${p.id}" min="${p.min}" max="${p.max}" step="${p.step}" value="${escapeGalleryText(p.val)}">
       <span class="value" id="lp-${p.id}-val">${wavetableValueLabel(p, p.val)}</span>
     </div>`).join('')}
     <div class="param-row">
@@ -5419,7 +5450,7 @@ function showLayerParams(layer) {
     <div class="card-subsection-label" style="margin-top:8px;">Tremor</div>
     ${wavetableTremorParams.map(p => `<div class="param-row">
       <label>${p.label}</label>
-      <input type="range" id="lp-${p.id}" min="${p.min}" max="${p.max}" step="${p.step}" value="${p.val}">
+      <input type="range" id="lp-${p.id}" min="${p.min}" max="${p.max}" step="${p.step}" value="${escapeGalleryText(p.val)}">
       <span class="value" id="lp-${p.id}-val">${wavetableValueLabel(p, p.val)}</span>
     </div>`).join('')}
     <details style="margin-top:8px; border:1px solid var(--border); padding:5px 7px;" ${wavetableAudioRateScan ? 'open' : ''}>
@@ -5957,7 +5988,7 @@ function showLayerParams(layer) {
         const file = s.file || s;
         const label = s.label || file;
         const selected = file === (layer.source || 'singing_bowl.ogg') ? 'selected' : '';
-        return `<option value="${file}" ${selected}>${label}</option>`;
+        return `<option value="${escapeGalleryText(file)}" ${selected}>${escapeGalleryText(label)}</option>`;
       }).join('');
       updateGranularScope();
     }).catch(() => {});
@@ -7795,12 +7826,13 @@ function initKeyboardShortcuts() {
         break;
       case 'r':
       case 'R':
-        if (!e.ctrlKey && !e.metaKey) { e.preventDefault(); doRender(); }
+        if (!window.manticeVST3 && !e.ctrlKey && !e.metaKey) { e.preventDefault(); doRender(); }
         break;
       case 's':
       case 'S':
-        if (e.ctrlKey || e.metaKey) { e.preventDefault(); doSavePreset(); }
-        else { e.preventDefault(); stopAudioAndMaybeSupport(); }
+        if (e.ctrlKey || e.metaKey) {
+          if (!window.manticeVST3) { e.preventDefault(); doSavePreset(); }
+        } else { e.preventDefault(); stopAudioAndMaybeSupport(); }
         break;
       case 'p':
       case 'P':
@@ -8277,7 +8309,7 @@ function downloadAudio(blob, filename) {
 }
 
 async function doRender() {
-  if (window.manticeVST3) return window.manticeHostExport();
+  if (window.manticeVST3) return;
   if (browserRender) return;
   // If morphing is active, route to journey render
   if (_morphingActive()) { return doJourneyRender(); }
@@ -9041,7 +9073,8 @@ function setGalleryAuditionButtons(preset, state) {
     button.classList.toggle('playing', state === 'playing');
     if (button.classList.contains('gallery-detail-audition')) {
       const icon = state === 'loading' ? '…' : state === 'playing' ? '■ Stop' : '▶ Audition';
-      button.innerHTML = `${icon} · <span data-gallery-plays="${preset.id}">${preset.plays || 0}</span> plays`;
+      if (window.manticeVST3) button.textContent = icon;
+      else button.innerHTML = `${icon} · <span data-gallery-plays="${preset.id}">${preset.plays || 0}</span> plays`;
     } else if (button.classList.contains('candidate-audition')) {
       button.textContent = state === 'loading' ? '… Rendering' : state === 'playing' ? '■ Stop' : '▶ Preview';
     } else {
@@ -9321,7 +9354,7 @@ async function loadGalleryPreset(preset) {
     currentAnalyticsSource = 'gallery';
     trackUsage('preset_loaded', { source: 'gallery', category: 'community' });
     updateNowPlaying();
-    window.location.hash = 'shared=' + preset.id;
+    if (!window.manticeVST3) window.location.hash = 'shared=' + preset.id;
     $('gallery-overlay').classList.remove('open');
     closeGalleryDetail();
     setStatus('Loaded: ' + (data.params.name || preset.id));
@@ -9367,7 +9400,7 @@ function openGalleryDetail(preset, card) {
       <div class="gallery-detail-stat"><span class="gallery-meta-label">Duration</span><span class="gallery-meta-value">${preset.duration ? `${preset.duration}s` : '—'}</span></div>
       <div class="gallery-detail-stat"><span class="gallery-meta-label">Tuning</span><span class="gallery-meta-value">${escapeGalleryText(preset.tuning || '12-TET')}</span></div>
     </div>
-    <div class="gallery-lineage">${lineage}</div>
+    ${window.manticeVST3 ? '' : `<div class="gallery-lineage">${lineage}</div>`}
     <div class="gallery-detail-kicker" style="margin-bottom:7px">Layer signature</div>
     <div class="gallery-detail-layers">
       ${layers.map((layer, index) => `<div class="gallery-detail-layer">
@@ -9377,12 +9410,12 @@ function openGalleryDetail(preset, card) {
       </div>`).join('')}
     </div>
     <div class="gallery-detail-secondary">
-      <button class="gallery-detail-audition" data-gallery-audition="${escapeGalleryText(preset.id)}" type="button">▶ Audition · <span data-gallery-plays="${escapeGalleryText(preset.id)}">${preset.plays || 0}</span> plays</button>
+      <button class="gallery-detail-audition" data-gallery-audition="${escapeGalleryText(preset.id)}" type="button">▶ Audition${window.manticeVST3 ? '' : ` · <span data-gallery-plays="${escapeGalleryText(preset.id)}">${preset.plays || 0}</span> plays`}</button>
       <button class="gallery-detail-favorite ${isGalleryFavorite(preset.id) ? 'active' : ''}" data-gallery-favorite="${escapeGalleryText(preset.id)}" type="button">${isGalleryFavorite(preset.id) ? '♥ Favorited' : '♡ Favorite'}</button>
     </div>
     <div class="gallery-detail-actions">
       <button class="gallery-detail-load" id="gallery-detail-load" type="button">Load preset</button>
-      <button class="gallery-detail-copy" id="gallery-detail-copy" type="button" title="Copy share link">Copy link</button>
+      ${window.manticeVST3 ? '' : '<button class="gallery-detail-copy" id="gallery-detail-copy" type="button" title="Copy share link">Copy link</button>'}
     </div>`;
   $('gallery-detail').classList.add('open');
   $('gallery-detail').setAttribute('aria-hidden', 'false');
@@ -9392,7 +9425,7 @@ function openGalleryDetail(preset, card) {
   $('gallery-detail-inner').querySelector('[data-gallery-favorite]').addEventListener('click', () => {
     toggleGalleryFavorite(preset);
   });
-  $('gallery-detail-copy').addEventListener('click', async () => {
+  $('gallery-detail-copy')?.addEventListener('click', async () => {
     const url = `${location.origin}${location.pathname}#shared=${preset.id}`;
     await navigator.clipboard.writeText(url);
     $('gallery-detail-copy').textContent = 'Copied';
@@ -9404,6 +9437,7 @@ function openGalleryDetail(preset, card) {
 async function openGallery() {
   $('gallery-overlay').classList.add('open');
   $('files-dropdown').classList.remove('open');
+  if (window.manticeVST3) return window.manticeHostGallery();
   trackUsage('gallery_opened', { sort: gallerySort });
   
   // Fetch once, but retain optimistic shares that GitHub may not expose yet.
@@ -9435,7 +9469,8 @@ function renderGallery(presets) {
   const sorted = sortGalleryPresets(presets || []);
   $('gallery-count').textContent = `${sorted.length} preset${sorted.length === 1 ? '' : 's'}`;
   if (sorted.length === 0) {
-    grid.innerHTML = '<p class="gallery-empty">No presets in gallery yet. Share yours to get started!</p>';
+    grid.innerHTML = window.manticeVST3 ? '<p class="gallery-empty">No matching community presets.</p>'
+      : '<p class="gallery-empty">No presets in gallery yet. Share yours to get started!</p>';
     return;
   }
 
@@ -9462,8 +9497,8 @@ function renderGallery(presets) {
       <div class="gallery-card-meta">
         <div class="gallery-meta-item"><span class="gallery-meta-label">Structure</span><span class="gallery-meta-value">${layerValue}</span></div>
         <div class="gallery-meta-item"><span class="gallery-meta-label">Foundation</span><span class="gallery-meta-value">${rootValue}</span></div>
-        <div class="gallery-meta-item"><span class="gallery-meta-label">Plays</span><span class="gallery-meta-value" data-gallery-plays="${escapeGalleryText(p.id)}">${p.plays || 0}</span></div>
-        <div class="gallery-meta-item"><span class="gallery-meta-label">Remixes</span><span class="gallery-meta-value">${p.remix_count || 0}</span></div>
+        ${window.manticeVST3 ? '' : `<div class="gallery-meta-item"><span class="gallery-meta-label">Plays</span><span class="gallery-meta-value" data-gallery-plays="${escapeGalleryText(p.id)}">${p.plays || 0}</span></div>`}
+        ${window.manticeVST3 ? '' : `<div class="gallery-meta-item"><span class="gallery-meta-label">Remixes</span><span class="gallery-meta-value">${p.remix_count || 0}</span></div>`}
       </div>
     </article>`;
   }).join('');
@@ -11275,7 +11310,7 @@ function init() {
   initParamSliderUX();
 
   // Show only a version reported by the running service.
-  api('/api/version').then(version => {
+  if (!window.manticeVST3) api('/api/version').then(version => {
     errorMonitor.start(version);
     const {sha} = version;
     const link = $('app-version-link');
@@ -11291,11 +11326,13 @@ function init() {
   $('seed-value').addEventListener('change', changePlaybackSeed);
 
 
-  // Docs modal
-  $('docs-close').addEventListener('click', () => $('docs-overlay').classList.remove('open'));
-  $('docs-overlay').addEventListener('click', (e) => {
-    if (e.target === $('docs-overlay')) $('docs-overlay').classList.remove('open');
-  });
+  if (!window.manticeVST3) {
+    // Docs modal
+    $('docs-close').addEventListener('click', () => $('docs-overlay').classList.remove('open'));
+    $('docs-overlay').addEventListener('click', (e) => {
+      if (e.target === $('docs-overlay')) $('docs-overlay').classList.remove('open');
+    });
+  }
 
   // Theme toggle
   $('btn-theme-toggle').addEventListener('click', toggleTheme);
@@ -11312,48 +11349,50 @@ function init() {
   document.addEventListener('click', (e) => {
     if (!$('settings-menu').contains(e.target)) settingsDropdown.classList.remove('open');
   });
-  $('btn-docs-settings').addEventListener('click', () => {
-    settingsDropdown.classList.remove('open');
-    $('docs-overlay').classList.add('open');
-  });
-  initFirstGuide();
-
-  // Voluntary support links and prompt. Dismissal never affects functionality.
-  ['support-open', 'support-about-link', 'btn-support-settings'].forEach(id => {
-    $(id).href = MANTICE_SUPPORT_URL;
-  });
-  $('support-close').addEventListener('click', () => deferSupportPrompt('closed'));
-  $('support-later').addEventListener('click', () => deferSupportPrompt('later'));
-  $('support-optout').addEventListener('click', () => deferSupportPrompt('opted_out'));
-  $('support-open').addEventListener('click', () => {
-    trackUsage('support_link_opened', { source: 'prompt' });
-    deferSupportPrompt('opened');
-  });
-  $('support-about-link').addEventListener('click', () => {
-    trackUsage('support_link_opened', { source: 'about' });
-  });
-  $('btn-support-settings').addEventListener('click', () => {
-    trackUsage('support_link_opened', { source: 'settings' });
-  });
-  $('support-overlay').addEventListener('click', event => {
-    if (event.target === $('support-overlay')) deferSupportPrompt('closed');
-  });
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && $('support-overlay').classList.contains('open')) {
-      deferSupportPrompt('closed');
-    }
-  });
-  window.addEventListener('pagehide', finishSupportPlaybackMeter);
-
-  // Docs tab switching
-  document.querySelectorAll('.docs-tab').forEach(tab => {
-    tab.addEventListener('click', () => {
-      document.querySelectorAll('.docs-tab').forEach(t => t.classList.remove('active'));
-      document.querySelectorAll('.docs-panel').forEach(p => p.classList.remove('active'));
-      tab.classList.add('active');
-      document.getElementById(tab.dataset.tab).classList.add('active');
+  if (!window.manticeVST3) {
+    $('btn-docs-settings').addEventListener('click', () => {
+      settingsDropdown.classList.remove('open');
+      $('docs-overlay').classList.add('open');
     });
-  });
+    initFirstGuide();
+
+    // Voluntary support links and prompt. Dismissal never affects functionality.
+    ['support-open', 'support-about-link', 'btn-support-settings'].forEach(id => {
+      $(id).href = MANTICE_SUPPORT_URL;
+    });
+    $('support-close').addEventListener('click', () => deferSupportPrompt('closed'));
+    $('support-later').addEventListener('click', () => deferSupportPrompt('later'));
+    $('support-optout').addEventListener('click', () => deferSupportPrompt('opted_out'));
+    $('support-open').addEventListener('click', () => {
+      trackUsage('support_link_opened', { source: 'prompt' });
+      deferSupportPrompt('opened');
+    });
+    $('support-about-link').addEventListener('click', () => {
+      trackUsage('support_link_opened', { source: 'about' });
+    });
+    $('btn-support-settings').addEventListener('click', () => {
+      trackUsage('support_link_opened', { source: 'settings' });
+    });
+    $('support-overlay').addEventListener('click', event => {
+      if (event.target === $('support-overlay')) deferSupportPrompt('closed');
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && $('support-overlay').classList.contains('open')) {
+        deferSupportPrompt('closed');
+      }
+    });
+    window.addEventListener('pagehide', finishSupportPlaybackMeter);
+
+    // Docs tab switching
+    document.querySelectorAll('.docs-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.docs-tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.docs-panel').forEach(p => p.classList.remove('active'));
+        tab.classList.add('active');
+        document.getElementById(tab.dataset.tab).classList.add('active');
+      });
+    });
+  }
 
   // Generator
   $('btn-generate').addEventListener('click', doGenerate);
@@ -11361,7 +11400,7 @@ function init() {
 
   // Export
   $('btn-export').addEventListener('click', doExportPreset);
-  $('btn-share').addEventListener('click', doSharePreset);
+  if (!window.manticeVST3) $('btn-share').addEventListener('click', doSharePreset);
   $('btn-gallery').addEventListener('click', openGallery);
   $('btn-restore').addEventListener('click', doRestore);
   $('btn-import-file').addEventListener('click', () => { $('files-dropdown').classList.remove('open'); doImportPresetFile(); });
@@ -11415,7 +11454,7 @@ function init() {
     $('normalize-loudness-label').textContent = enabled ? 'Balanced' : 'Original dynamics';
   });
   if (IS_LOCAL_WEB_INTERFACE) {
-    $('duration').removeAttribute('max');
+    if (!window.manticeVST3) $('duration').removeAttribute('max');
   }
   initToggle('seed-lock', changePlaybackSeed);
 
@@ -11563,19 +11602,21 @@ function init() {
     }
     e.stopPropagation();
   });
-  $('btn-render-files').addEventListener('click', openRenderInfo);
-  $('render-info-close').addEventListener('click', () => $('render-info-overlay').classList.remove('open'));
-  $('render-info-overlay').addEventListener('click', event => {
-    if (event.target === $('render-info-overlay')) $('render-info-overlay').classList.remove('open');
-  });
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape') $('render-info-overlay').classList.remove('open');
-  });
-  $('render-info-local').addEventListener('click', openLocalInstallDocs);
-  $('render-info-continue').addEventListener('click', () => {
-    $('render-info-overlay').classList.remove('open');
-    doRender();
-  });
+  if (!window.manticeVST3) {
+    $('btn-render-files').addEventListener('click', openRenderInfo);
+    $('render-info-close').addEventListener('click', () => $('render-info-overlay').classList.remove('open'));
+    $('render-info-overlay').addEventListener('click', event => {
+      if (event.target === $('render-info-overlay')) $('render-info-overlay').classList.remove('open');
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape') $('render-info-overlay').classList.remove('open');
+    });
+    $('render-info-local').addEventListener('click', openLocalInstallDocs);
+    $('render-info-continue').addEventListener('click', () => {
+      $('render-info-overlay').classList.remove('open');
+      doRender();
+    });
+  }
 
   // ── Collapsible Cards ───────────────────────────────────────────────────────
   document.querySelectorAll('.card-collapsible h2').forEach(h2 => {
@@ -11898,7 +11939,7 @@ function renderJourneyCard() {
   const durNote = document.createElement('span');
   durNote.style.cssText = 'margin-left:8px; color:var(--accent-dim);';
   const activeSteps = currentJourney.steps.filter(s => s.presetPath).length;
-  durNote.textContent = activeSteps >= 2 ? '▶ / ⬤ use top-bar controls' : '';
+  durNote.textContent = activeSteps >= 2 ? (window.manticeVST3 ? 'Press Play to audition the journey.' : '▶ / ⬤ use top-bar controls') : '';
   durRow.appendChild(durNote);
   body.appendChild(durRow);
 
@@ -11908,7 +11949,7 @@ function renderJourneyCard() {
 function _journeyPayload(preview) {
   const input = $('seed-value').valueAsNumber;
   const locked = $('seed-lock').dataset.state === '1' && Number.isInteger(input) && input >= 0 && input <= 99999;
-  const fmt = $('format').value;
+  const fmt = $('format')?.value || 'wav';
   return {
     steps: currentJourney.steps
       .filter(s => s.presetPath)
@@ -11920,7 +11961,7 @@ function _journeyPayload(preview) {
       })),
     loop: currentJourney.loop,
     format: fmt,
-    hires: $('hires-toggle').dataset.state === '1',
+    hires: $('hires-toggle')?.dataset.state === '1',
     seed: locked ? input : currentSeed,
     preview: !!preview,
   };
@@ -12005,7 +12046,7 @@ function doJourneyStream(preview = false) {
 }
 
 async function doJourneyRender() {
-  if (window.manticeVST3) return window.manticeHostExport();
+  if (window.manticeVST3) return;
   if (browserRender) return;
   const payload = _journeyPayload(false);
   if (!payload.steps.length) return setStatus('Add a preset to export.');
@@ -12058,6 +12099,7 @@ async function checkBackendConnection() {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  if (window.manticeVST3) return init();
   const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
   const isHostedBackend =
     location.hostname.includes('onrender.com') ||

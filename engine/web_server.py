@@ -345,7 +345,7 @@ def _materialize_shared_wavetables(preset_data: dict) -> None:
         layer["wavetable_source"] = relative
 
 
-def _find_all_presets() -> list[dict]:
+def _find_all_presets(*, include_community: bool = True) -> list[dict]:
     """Scan preset directories and return metadata list with source field."""
     import yaml as _yaml
     presets = []
@@ -371,6 +371,9 @@ def _find_all_presets() -> list[dict]:
         name, tags = _parse(yaml_file)
         presets.append({"name": name, "category": category, "tags": tags,
                         "path": str(yaml_file), "filename": yaml_file.name, "source": "official"})
+
+    if not include_community:
+        return presets
 
     # Community presets — fetch live from GitHub Contents API so new shares appear immediately
     # (Render's local shared/ folder is stale until next deploy)
@@ -2226,6 +2229,93 @@ async def rename_shared_preset(request: Request):
         return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
 
 
+def _gallery_preset_summary(params: dict) -> dict:
+    """Build the discovery metadata used by both community browsers."""
+    layers = [layer for layer in (params.get("layers") or []) if isinstance(layer, dict)]
+    roots = []
+    synth_types = []
+    widths = []
+    moving = False
+    fingerprint = []
+    for index, layer in enumerate(layers):
+        root = layer.get("root", layer.get("base_freq"))
+        root_value = None
+        try:
+            if float(root) > 0:
+                root_value = float(root)
+                roots.append(root_value)
+        except (TypeError, ValueError):
+            pass
+        synth_type = str(layer.get("type") or "fm").lower()
+        if synth_type not in synth_types:
+            synth_types.append(synth_type)
+        try:
+            widths.append(float(layer.get("width", 1)))
+        except (TypeError, ValueError):
+            pass
+        motion = layer.get("spatial_motion") or {}
+        trajectory = str(motion.get("trajectory_x") or "none").lower()
+        moving = moving or trajectory not in ("none", "static", "off")
+        try:
+            volume_db = float(layer.get("volume_db", 0) or 0)
+        except (TypeError, ValueError):
+            volume_db = 0
+        try:
+            width = float(layer.get("width", 1) or 1)
+        except (TypeError, ValueError):
+            width = 1
+        try:
+            motion_speed = float(motion.get("speed", 0) or 0)
+        except (TypeError, ValueError):
+            motion_speed = 0
+        fingerprint.append({
+            "index": index,
+            "name": str(layer.get("name") or f"Layer {index + 1}"),
+            "root": round(root_value, 2) if root_value is not None else None,
+            "volume_db": round(volume_db, 2),
+            "width": round(width, 2),
+            "type": synth_type,
+            "trajectory": trajectory,
+            "motion_speed": round(motion_speed, 4),
+        })
+
+    traits = list(synth_types)
+    lowest_hz = min(roots) if roots else None
+    if lowest_hz is not None and lowest_hz < 80:
+        traits.append("sub-heavy")
+    if len(layers) >= 4:
+        traits.append("dense")
+    if widths and sum(widths) / len(widths) > 1.15:
+        traits.append("wide")
+    if moving:
+        traits.append("motion")
+    reverb = params.get("reverb") or {}
+    if reverb.get("enabled") and float(reverb.get("mix", 0) or 0) >= 0.3:
+        traits.append("deep space")
+    shimmer = params.get("shimmer") or {}
+    if float(shimmer.get("wet", 0) or 0) >= 0.08:
+        traits.append("shimmer")
+    binaural = params.get("binaural") or {}
+    if binaural.get("enabled"):
+        traits.append("binaural")
+    tuning = params.get("tuning_system_ji") if params.get("tuning_mode") == "ji" else params.get("tuning_system")
+    if params.get("tuning_mode") == "ji":
+        traits.append("just intonation")
+
+    return {
+        "layer_count": len(layers),
+        "lowest_hz": round(lowest_hz, 1) if lowest_hz is not None else None,
+        "synth_types": synth_types,
+        "traits": list(dict.fromkeys(traits))[:6],
+        "duration": params.get("duration"),
+        "tuning": tuning or "12-TET",
+        "complexity": len(layers) + len(traits),
+        "fingerprint": fingerprint,
+        "reverb_mix": round(float(reverb.get("mix", 0) or 0), 3),
+        "shimmer_wet": round(float(shimmer.get("wet", 0) or 0), 3),
+    }
+
+
 @app.get("/api/gallery")
 async def get_gallery_manifest():
     """Return the full shared presets manifest for the gallery UI."""
@@ -2271,89 +2361,7 @@ async def get_gallery_manifest():
             if not isinstance(params, dict):
                 return {}
 
-            layers = [layer for layer in (params.get("layers") or []) if isinstance(layer, dict)]
-            roots = []
-            synth_types = []
-            widths = []
-            moving = False
-            fingerprint = []
-            for index, layer in enumerate(layers):
-                root = layer.get("root", layer.get("base_freq"))
-                root_value = None
-                try:
-                    if float(root) > 0:
-                        root_value = float(root)
-                        roots.append(root_value)
-                except (TypeError, ValueError):
-                    pass
-                synth_type = str(layer.get("type") or "fm").lower()
-                if synth_type not in synth_types:
-                    synth_types.append(synth_type)
-                try:
-                    widths.append(float(layer.get("width", 1)))
-                except (TypeError, ValueError):
-                    pass
-                motion = layer.get("spatial_motion") or {}
-                trajectory = str(motion.get("trajectory_x") or "none").lower()
-                moving = moving or trajectory not in ("none", "static", "off")
-                try:
-                    volume_db = float(layer.get("volume_db", 0) or 0)
-                except (TypeError, ValueError):
-                    volume_db = 0
-                try:
-                    width = float(layer.get("width", 1) or 1)
-                except (TypeError, ValueError):
-                    width = 1
-                try:
-                    motion_speed = float(motion.get("speed", 0) or 0)
-                except (TypeError, ValueError):
-                    motion_speed = 0
-                fingerprint.append({
-                    "index": index,
-                    "name": str(layer.get("name") or f"Layer {index + 1}"),
-                    "root": round(root_value, 2) if root_value is not None else None,
-                    "volume_db": round(volume_db, 2),
-                    "width": round(width, 2),
-                    "type": synth_type,
-                    "trajectory": trajectory,
-                    "motion_speed": round(motion_speed, 4),
-                })
-
-            traits = list(synth_types)
-            lowest_hz = min(roots) if roots else None
-            if lowest_hz is not None and lowest_hz < 80:
-                traits.append("sub-heavy")
-            if len(layers) >= 4:
-                traits.append("dense")
-            if widths and sum(widths) / len(widths) > 1.15:
-                traits.append("wide")
-            if moving:
-                traits.append("motion")
-            reverb = params.get("reverb") or {}
-            if reverb.get("enabled") and float(reverb.get("mix", 0) or 0) >= 0.3:
-                traits.append("deep space")
-            shimmer = params.get("shimmer") or {}
-            if float(shimmer.get("wet", 0) or 0) >= 0.08:
-                traits.append("shimmer")
-            binaural = params.get("binaural") or {}
-            if binaural.get("enabled"):
-                traits.append("binaural")
-            tuning = params.get("tuning_system_ji") if params.get("tuning_mode") == "ji" else params.get("tuning_system")
-            if params.get("tuning_mode") == "ji":
-                traits.append("just intonation")
-
-            return {
-                "layer_count": len(layers),
-                "lowest_hz": round(lowest_hz, 1) if lowest_hz is not None else None,
-                "synth_types": synth_types,
-                "traits": list(dict.fromkeys(traits))[:6],
-                "duration": params.get("duration"),
-                "tuning": tuning or "12-TET",
-                "complexity": len(layers) + len(traits),
-                "fingerprint": fingerprint,
-                "reverb_mix": round(float(reverb.get("mix", 0) or 0), 3),
-                "shimmer_wet": round(float(shimmer.get("wet", 0) or 0), 3),
-            }
+            return _gallery_preset_summary(params)
 
         def inferred_created(preset_id: str):
             match = re.search(r"_(\d{8})_[a-f0-9]+$", preset_id)

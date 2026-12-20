@@ -16,7 +16,11 @@ MANTICE is a stereo drone instrument for Apple Silicon Macs running macOS 14 or 
 
 The editor's Play and Stop buttons control audition through the same DAW output. The host can automate **Plug-in Output**, **Playback**, and **Bypass**. Use MANTICE's Automation panel for synth, mix, and effect modulation. Toggle **Settings → Show visualizer** to reclaim the space used by the Aurora and spectrum. MANTICE remembers the setting with the DAW project. Preset durations set the time scale for those curves, which stay at their final value after the duration elapses. Journey rows have their own holds, morphs, and loop mode.
 
-DAW sessions store the patch, seed, automation curves, journey, output parameters, and any imported audio referenced by the patch or journey. The editor's Files menu handles MANTICE YAML import and export, plus audio exports in WAV, FLAC, OGG, and MP3. MANTICE's per-user sample library lives under `~/Library/Application Support/MANTICE VST3/Library`. The app uses the bundled community gallery. Freesound search and retrieval require network access and a `FREESOUND_API_KEY` in the host application's environment. Community presets with uncached Freesound sources use the bundled singing bowl until those sources are available in the sample library.
+DAW sessions store the patch, seed, automation curves, journey, output parameters, and any imported audio referenced by the patch or journey. The editor's Files menu handles MANTICE YAML import and export. Use your DAW to bounce audio. MANTICE's per-user sample library lives under `~/Library/Application Support/MANTICE VST3/Library`. Freesound search and retrieval require network access and a `FREESOUND_API_KEY` in the host application's environment.
+
+## Community presets
+
+Open **Files → Gallery** to browse the bundled library or the latest offline cache. **Refresh presets** reads the original public MANTICE catalog from GitHub and downloads new or changed presets and their available audio assets. The cache updates after a complete refresh and remains available when the connection fails. Sync does not send any edits or project data to GitHub. It also leaves patches in existing DAW projects as saved. When a preset references an unavailable external granular sample, it uses the bundled singing bowl; the gallery reports these substitutions after refresh.
 
 MANTICE reports 4,096 samples of processing latency for host compensation. The bundle is ad-hoc signed for local testing. The release was built and verified on Apple Silicon macOS.
 
@@ -47,6 +51,6 @@ MANTICE_VST3_DATA="$test_data" vst3/build/mantice_smoke "$bundle" --editor
 .vst3-venv/bin/python -m unittest vst3.tests.test_worker
 ```
 
-The VST3 callback uses a preallocated queue to communicate with a private DSP worker. The editor is a Cocoa WebKit view serving bundled MANTICE controls over an instance-local loopback endpoint. Audio export and preset generation use separate jobs so they can run independently of DAW playback.
+The VST3 callback uses a preallocated queue to communicate with a private DSP worker. The editor is a Cocoa WebKit view serving bundled MANTICE controls over an instance-local loopback endpoint. Preset generation and mutation run in a separate process. Community refresh runs outside the audio callback.
 
 Based on MANTICE main at `e6d94e8`. Original MANTICE by Matteo Bassi. [Upstream source](https://github.com/bassimatte/mantice)

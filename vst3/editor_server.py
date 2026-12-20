@@ -10,16 +10,17 @@ from pathlib import Path
 import secrets
 import socket
 import sys
-import tempfile
 import threading
+from urllib.error import URLError
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 import soundfile
 import uvicorn
-from starlette.background import BackgroundTask
+import yaml
 
 from engine import web_server as web
+from .community import CommunityCatalog
 from .program import ROOT, SAMPLES, atomic_bytes, default_params, factory_path, pack
 
 
@@ -27,22 +28,20 @@ EDITOR_ROUTES = {
     "/api/samples", "/api/sample-pitch/{filepath:path}",
     "/api/wavetables", "/api/wavetables/import", "/api/wavetables/inspect",
     "/samples/{filepath:path}", "/api/freesound/search", "/api/freesound/cache",
-    "/api/freesound/load_by_id", "/api/preset/load-yaml", "/api/export-preset", "/api/load-shared", "/api/gallery",
+    "/api/freesound/load_by_id", "/api/preset/load-yaml", "/api/export-preset",
     "/favicon.png", "/favicon.ico",
     "/browser-audio/codecs", "/browser-audio",
 }
 
 
 async def editor_job(request, operation):
-    temporary = tempfile.TemporaryDirectory(prefix="mantice-")
     process = None
-    transferring = False
     try:
         body = await request.body()
         if len(body) > 2 * 1024 * 1024:
             return JSONResponse({"ok": False, "error": "Job settings are too large."}, status_code=413)
         process = await asyncio.create_subprocess_exec(
-            sys.executable, "-s", "-B", "-P", "-m", "vst3.editor_job", operation, temporary.name,
+            sys.executable, "-s", "-B", "-P", "-m", "vst3.editor_job", operation,
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
             env={**os.environ, "PYTHONPATH": str(ROOT)},
         )
@@ -57,11 +56,6 @@ async def editor_job(request, operation):
         if process.returncode:
             raise ValueError("The MANTICE job stopped before it could finish.")
         result = json.loads(stdout)
-        if "file" in result:
-            path = Path(temporary.name) / result["file"]
-            transferring = True
-            return FileResponse(path, filename=path.name, media_type=result["media"],
-                                background=BackgroundTask(temporary.cleanup))
         return JSONResponse(result["body"], status_code=result["status"])
     except (OSError, ValueError, KeyError) as exc:
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
@@ -72,8 +66,6 @@ async def editor_job(request, operation):
             except ProcessLookupError:
                 pass
             await process.wait()
-        if not transferring:
-            temporary.cleanup()
 
 
 def start_editor(program):
@@ -84,6 +76,12 @@ def start_editor(program):
     origin = f"http://{address}"
     token = secrets.token_urlsafe(32)
     application = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    community = CommunityCatalog()
+
+    def gallery(snapshot):
+        return {"ok": True, "synced_at": snapshot["synced_at"],
+                "presets": [item["entry"] for item in snapshot["presets"].values()],
+                "fallbacks": sum(item["fallbacks"] for item in snapshot["presets"].values())}
 
     @application.middleware("http")
     async def authorize(request: Request, call_next):
@@ -111,6 +109,7 @@ def start_editor(program):
     @application.get("/")
     async def index():
         html = (ROOT / "engine/static/index.html").read_text(encoding="utf-8")
+        html = html.replace('<html lang="en">', '<html lang="en" class="mantice-vst3">', 1)
         return HTMLResponse(html.replace("</head>", '<script defer src="/vst3/editor.js"></script>\n</head>', 1))
 
     @application.get("/vst3/editor.js")
@@ -132,10 +131,36 @@ def start_editor(program):
 
     @application.get("/api/presets")
     async def presets():
-        entries = web._find_all_presets()
+        entries = web._find_all_presets(include_community=False)
         for entry in entries:
             entry["path"] = Path(entry["path"]).relative_to(ROOT).as_posix()
+        for item in community.snapshot()["presets"].values():
+            name = item["entry"]["name"]
+            entries.append({"id": item["entry"]["id"], "name": name, "category": "community",
+                            "source": "community", "tags": []})
         return entries
+
+    @application.get("/api/gallery")
+    async def community_gallery():
+        return gallery(community.snapshot())
+
+    @application.get("/api/load-shared")
+    async def load_shared(id: str):
+        item = community.snapshot()["presets"].get(id)
+        if not item:
+            return JSONResponse({"ok": False, "error": "Community preset unavailable."}, status_code=404)
+        return {"ok": True, "params": item["params"]}
+
+    @application.post("/vst3/community/refresh")
+    async def refresh_community():
+        try:
+            return gallery(await asyncio.to_thread(community.refresh))
+        except (URLError, TimeoutError, OSError):
+            return JSONResponse({"ok": False, "error": "Could not reach the public catalog. Showing offline presets."},
+                                status_code=503)
+        except (ValueError, KeyError, TypeError, RecursionError, yaml.YAMLError) as exc:
+            return JSONResponse({"ok": False, "error": f"Refresh failed. Showing offline presets. {exc}"},
+                                status_code=502)
 
     @application.get("/api/preset/load")
     async def preset(path: str):
@@ -164,14 +189,6 @@ def start_editor(program):
             return {"ok": True, "source": source, "label": original}
         except (ValueError, RuntimeError, OSError) as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
-
-    @application.post("/vst3/render")
-    async def render_audio(request: Request):
-        return await editor_job(request, "render")
-
-    @application.post("/vst3/render-journey")
-    async def render_journey(request: Request):
-        return await editor_job(request, "journey")
 
     @application.post("/api/generate")
     async def generate(request: Request):

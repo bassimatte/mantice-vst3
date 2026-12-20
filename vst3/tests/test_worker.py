@@ -31,6 +31,10 @@ class WorkerTests(unittest.TestCase):
         environment.start()
         cls.addClassCleanup(environment.stop)
         prepare_library()
+        from vst3 import program
+        paths = mock.patch.object(program, "SAMPLES", (Path(cls.scratch.name) / "samples").resolve())
+        paths.start()
+        cls.addClassCleanup(paths.stop)
 
     def test_factory_library(self):
         from vst3.program import Program, ROOT
@@ -176,15 +180,17 @@ class WorkerTests(unittest.TestCase):
                 self.assertFalse(failed, raw)
                 self.assertEqual(len(raw), 4196)
                 self.assertGreater(np.max(np.abs(np.frombuffer(raw[:4096], "<f4"))), 0.01)
-                for fmt, signature in (("wav", b"RIFF"), ("flac", b"fLaC"), ("ogg", b"OggS"), ("mp3", b"\xff")):
-                    with self.subTest(format=fmt):
-                        rendered = request("/vst3/render", {"params": {**params, "duration": 1},
-                                                            "format": fmt, "hires": True})
-                        self.assertTrue(rendered.startswith(signature))
-                        if fmt != "mp3":
-                            info = soundfile.info(io.BytesIO(rendered))
-                            self.assertEqual(info.samplerate, 48000)
-                            self.assertEqual(info.frames, 48000)
+                gallery = json.loads(request("/api/gallery"))
+                self.assertTrue(gallery["ok"])
+                self.assertIsNone(gallery["synced_at"])
+                self.assertGreaterEqual(len(gallery["presets"]), 58)
+                first_id = gallery["presets"][0]["id"]
+                community_patch = json.loads(request("/api/load-shared?id=" + first_id))
+                self.assertTrue(community_patch["ok"])
+                for path in ("/api/share", "/api/rename-shared", "/api/gallery/play", "/vst3/render", "/vst3/render-journey"):
+                    with self.subTest(path=path), self.assertRaises(HTTPError) as disabled:
+                        opener.open(Request(origin + path, data=b"{}", headers={"Origin": origin}))
+                    self.assertEqual(disabled.exception.code, 404)
             finally:
                 worker.stdin.close()
                 worker.wait(timeout=10)
