@@ -30,11 +30,13 @@ public:
     Steinberg::tresult PLUGIN_API getState(Steinberg::IBStream* stream) override;
     Steinberg::tresult PLUGIN_API setState(Steinberg::IBStream* stream) override;
     Steinberg::tresult PLUGIN_API setComponentState(Steinberg::IBStream*) override;
+    Steinberg::Vst::ParamValue PLUGIN_API getParamNormalized(Steinberg::Vst::ParamID) override;
     Steinberg::tresult PLUGIN_API setParamNormalized(Steinberg::Vst::ParamID, Steinberg::Vst::ParamValue) override;
     Steinberg::IPlugView* PLUGIN_API createView(Steinberg::FIDString name) override;
 
     void editorChange(Steinberg::Vst::ParamID id, double value);
     double parameter(Steinberg::Vst::ParamID id) const noexcept;
+    float controlOverride(std::size_t index) const noexcept { return controlOverrides[index].load(std::memory_order_relaxed); }
     void restartAudition() noexcept { restartRequested.store(true, std::memory_order_release); }
     Bridge bridge;
 
@@ -55,6 +57,7 @@ private:
     Note held{};
     uint64_t noteStamp{};
     std::atomic<double> gain{0.75}, mode{0.0}, bypass{0.0};
+    std::array<std::atomic<float>, controlCount> controlOverrides{};
     std::atomic<bool> restartRequested{true};
     uint64_t clock{}, generation{}, scopePosition{};
     std::array<float, latency> envelopeDelay{};

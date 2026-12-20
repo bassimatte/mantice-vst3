@@ -24,6 +24,101 @@
   let leftPower;
   let hann;
   let bins;
+  const soundInputs = new Map();
+  const soundEditTimes = new Map();
+  const displayedSoundValues = new Map();
+
+  function soundParameterId(control) {
+    return control.layer ? 1000 + activeLayerIdx * 128 + control.index : 200 + control.index;
+  }
+
+  function soundValue(control, input) {
+    if (control.key === 'root' || control.key.startsWith('wavetable_')) {
+      return currentParams?.layers[activeLayerIdx]?.[control.key];
+    }
+    return input.valueAsNumber;
+  }
+
+  function bindSoundParameters() {
+    api('/vst3/automation').then(groups => {
+      for (const [group, controls] of Object.entries(groups)) {
+        if (!Array.isArray(controls)) continue;
+        controls.forEach((control, index) => {
+          soundInputs.set(control.input, {...control, index, layer: group === 'layer'});
+        });
+      }
+    });
+    document.addEventListener('input', ({target}) => {
+      const control = soundInputs.get(target.id);
+      if (!control || restoring) return;
+      displayedSoundValues.delete(target);
+      const plain = soundValue(control, target);
+      if (!Number.isFinite(plain)) return;
+      const value = Math.max(control.minimum, Math.min(control.maximum, plain));
+      const normalized = control.logarithmic
+        ? Math.log(value / control.minimum) / Math.log(control.maximum / control.minimum)
+        : (value - control.minimum) / (control.maximum - control.minimum);
+      const id = soundParameterId(control);
+      soundEditTimes.set(id, performance.now());
+      post({action: 'parameter', id, value: normalized});
+    });
+  }
+
+  function showHostControls(values) {
+    if (!values || restoring) return;
+    const now = performance.now();
+    const layer = currentParams?.layers[activeLayerIdx];
+    for (const [id, control] of soundInputs) {
+      const param = soundParameterId(control);
+      const normalized = values[param];
+      if (!Number.isFinite(normalized) || now - (soundEditTimes.get(param) ?? -Infinity) < 200) continue;
+      const input = $(id);
+      if (!input || input.matches(':active')) continue;
+      const {minimum, maximum, logarithmic, key, unit} = control;
+      const plain = logarithmic ? minimum * (maximum / minimum) ** normalized : minimum + (maximum - minimum) * normalized;
+      let slider = plain;
+      let text = plain.toFixed(Math.min(3, (input.step.split('.')[1] || '').length)) + (unit ? ' ' + unit : '');
+      if (key === 'pan') text = Math.abs(plain) < 0.005 ? 'C' : (plain < 0 ? 'L ' : 'R ') + Math.abs(plain).toFixed(2);
+      if (key === 'wavetable_scan_rate') {
+        slider = wavetableScanRateToSlider(plain, layer?.wavetable_audio_rate_scan || plain > 20 ? 100 : 20);
+        text = wavetableScanRateLabel(plain);
+      } else if (['wavetable_position', 'wavetable_scan_start', 'wavetable_scan_end'].includes(key)) {
+        const phase = key === 'wavetable_position' && resolveWavetableScanAxes(layer).shape !== 'static';
+        slider = Math.round(plain * (phase ? 100 : Math.max(0, (layer?.wavetable_frames ?? 256) - 1)));
+        text = String(slider) + (phase ? '%' : '');
+      } else if (key === 'wavetable_unison_spread' || key === 'wavetable_unison_blend') {
+        slider = Math.round(100 * plain);
+        text = slider + '%';
+      } else if (key === 'root') {
+        if (layer?.type === 'wavetable' && layer.rootSnap) slider = hzToMidiNote(plain);
+        text = rootLabel(plain);
+      }
+      if (!control.layer && displayedSoundValues.get(input)?.display !== input.value)
+        displayedSoundValues.set(input, {base: input.value});
+      input.value = slider;
+      if (!control.layer) displayedSoundValues.get(input).display = input.value;
+      const label = $(id + '-val');
+      if (label) label.textContent = text;
+    }
+  }
+
+  // Live's audio automation is separate from the underlying preset. Capture
+  // the user-set globals even when a host value is reflected on their sliders.
+  window.manticeHostCollectParams = collect => {
+    const displayed = [];
+    for (const [input, value] of displayedSoundValues) {
+      if (input.value === value.display) {
+        input.value = value.base;
+        displayed.push([input, value.display]);
+      }
+    }
+    try {
+      return collect();
+    } finally {
+      for (const [input, value] of displayed) input.value = value;
+    }
+  };
+  window.manticeHostClearControlDisplay = () => displayedSoundValues.clear();
 
   function status(text) {
     setStatus(text);
@@ -302,6 +397,7 @@
 
   window.manticeHostControls = () => {
     document.documentElement.classList.add('mantice-vst3');
+    bindSoundParameters();
     $('vst3-visualizer-setting').hidden = false;
     const showVisualizer = $('vst3-show-visualizer');
     setVisualizerVisible(window.manticeVisualizerVisible !== false);
@@ -408,6 +504,7 @@
 
   window.manticeHostStatus = info => {
     updateVisualizer(info);
+    showHostControls(info.controls);
     if (performance.now() > blockedUntil) {
       if (showMode) showMode.value = String(Math.round(info.mode * 2));
       const decibels = Math.round(info.gain * 48 - 36);

@@ -17,6 +17,7 @@ from engine import web_server as web
 from engine.granular_layer import _PITCH_CACHE
 from engine.preset_loader import load_preset
 from engine.streaming_engine import StreamingDroneEngine
+from .automation import HostControls
 
 ROOT = Path(__file__).resolve().parent.parent
 FACTORY_SAMPLES = ROOT / "samples"
@@ -156,18 +157,19 @@ def transposed(preset, semitones):
 class Voice:
     """An engine and its own RNG streams, including when a second voice morphs in."""
 
-    def __init__(self, preset, seed, rate):
+    def __init__(self, preset, seed, rate, transpose=0):
         self.engine = StreamingDroneEngine(preset, seed=seed, render_mode=True, sample_rate=rate)
+        self.engine.host_pitch_ratio = 2 ** (transpose / 12)
         self.capture_rng()
 
     def capture_rng(self):
         self.py_state = random.getstate()
         self.np_state = np.random.get_state()
 
-    def render(self, frames):
+    def render(self, frames, host_controls=None):
         random.setstate(self.py_state)
         np.random.set_state(self.np_state)
-        audio = self.engine.next_chunk(frames)
+        audio = self.engine.next_chunk(frames, host_controls)
         self.capture_rng()
         return audio
 
@@ -194,9 +196,10 @@ class Journey:
 
     def make_voice(self, slot):
         preset, hold, morph = self.steps[self.order[slot]]
-        return Voice({**transposed(preset, self.transpose), "duration": max(1, hold + morph)}, self.seed, self.rate)
+        return Voice({**transposed(preset, self.transpose), "duration": max(1, hold + morph)},
+                     self.seed, self.rate, self.transpose)
 
-    def render(self, frames):
+    def render(self, frames, host_controls=None):
         output = np.zeros((frames, 2), dtype=np.float32)
         written = 0
         while written < frames and not self.done:
@@ -216,17 +219,17 @@ class Journey:
                 self.next_voice = None
                 continue
             count = min(frames - written, remaining)
-            audio = self.voice.render(count)
+            audio = self.voice.render(count, host_controls)
             if not is_hold:
                 if self.next_voice is None:
                     self.next_voice = self.make_voice(next_slot)
                 x = (self.position - hold_frames + np.arange(count)) / morph_frames
                 fade = (x * x * (3 - 2 * x))[:, None]
-                audio = audio * (1 - fade) + self.next_voice.render(count) * fade
+                audio = audio * (1 - fade) + self.next_voice.render(count, host_controls) * fade
             elif 0 < morph_frames and remaining <= self.rate // 2:
                 if self.next_voice is None:
                     self.next_voice = self.make_voice(next_slot)
-                self.next_voice.render(count)
+                self.next_voice.render(count, host_controls)
             elif last:
                 # A finite journey can end without a discontinuity.
                 fade = np.minimum(1, (remaining - np.arange(count)) / max(1, self.rate * 0.02))
@@ -247,7 +250,9 @@ def seconds(value):
 class Program:
     def __init__(self):
         self.seed = 42
-        self.preset = engine_params(default_params())
+        self.default_ui = default_params()
+        self.preset = engine_params(self.default_ui)
+        self.host_controls = HostControls()
         self.steps = []
         self.loop = "none"
         self.voice = None
@@ -258,7 +263,7 @@ class Program:
 
     def configure(self, state):
         state = unpack(state)
-        preset = engine_params(state.get("params") or default_params())
+        preset = engine_params(state.get("params") or self.default_ui)
         seed = int(state.get("seed", 42)) & 0x7FFFFFFF
         steps = []
         journey = state.get("journey") or {}
@@ -278,19 +283,20 @@ class Program:
         self.crossfade = crossfade
         self.serialized = state
 
-    def render(self, frames, rate, transpose, restart):
+    def render(self, frames, rate, transpose, restart, controls=None):
         if restart or rate != self.rate or self.voice is None:
             self.voice = (Journey(self.steps, self.loop, self.seed, rate, transpose) if self.steps
-                          else Voice(transposed(self.preset, transpose), self.seed, rate))
+                          else Voice(transposed(self.preset, transpose), self.seed, rate, transpose))
         elif self.steps and transpose != self.transpose:
             self.voice.transpose = transpose  # use the new key for the next voice of an evolving morph
         elif not self.steps and (self.pending or transpose != self.transpose):
             engine = self.voice.engine
+            engine.host_pitch_ratio = 2 ** (transpose / 12)
             preset = transposed(self.preset, transpose)
             accepted, _ = engine.queue_live_controls(preset)
             if not accepted:
                 engine.reload(preset, min(0.05, self.crossfade) if transpose != self.transpose else self.crossfade)
         self.pending = False
         self.rate, self.transpose = rate, transpose
-        audio = self.voice.render(frames)
+        audio = self.voice.render(frames, self.host_controls.update(controls))
         return np.nan_to_num(audio, nan=0.0, posinf=0.0, neginf=0.0).clip(-1, 1).astype("<f4")

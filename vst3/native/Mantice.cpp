@@ -1,6 +1,7 @@
 #include "Mantice.hpp"
 
 #include "base/source/fstreamer.h"
+#include "base/source/fstring.h"
 #include "pluginterfaces/vst/ivstevents.h"
 #include "pluginterfaces/vst/ivstparameterchanges.h"
 #include "pluginterfaces/vst/ivstprocesscontext.h"
@@ -17,7 +18,28 @@ using namespace Steinberg::Vst;
 
 namespace Mantice {
 static const FUID uid(0x600FAB18, 0x7B554F05, 0xA40F3EDF, 0x2F5872CE);
-static constexpr uint32_t stateVersion = 2;
+static constexpr uint32_t stateVersion = 3;
+
+namespace {
+class SoundParameter final : public RangeParameter {
+public:
+    SoundParameter(const String& name, ParamID id, const Control& settings)
+        : RangeParameter(name.text16(), id, String(settings.unit).text16(), settings.min, settings.max, settings.initial),
+          control(settings) {
+        getInfo().defaultNormalizedValue = control.normalized(control.initial);
+        setNormalized(getInfo().defaultNormalizedValue);
+        setPrecision(control.max <= 1.0 ? 3 : 2);
+    }
+
+    ParamValue toPlain(ParamValue value) const override { return control.plain(value); }
+    ParamValue toNormalized(ParamValue value) const override {
+        return control.normalized(std::clamp(value, control.min, control.max));
+    }
+
+private:
+    const Control& control;
+};
+}
 
 FUnknown* Plugin::create(void*) {
     return static_cast<IAudioProcessor*>(new Plugin);
@@ -58,6 +80,17 @@ tresult PLUGIN_API Plugin::initialize(FUnknown* context) {
     parameters.addParameter(playback);
     parameters.addParameter(STR16("Bypass"), nullptr, 1, 0.0,
                             ParameterInfo::kCanAutomate | ParameterInfo::kIsBypass, bypassId);
+    for (std::size_t index = 0; index < controlCount; ++index) {
+        const auto& control = controlDescription(index);
+        const auto id = controlId(index);
+        String title;
+        if (id >= layerParamBase)
+            title.printf("Layer %u ", (id - layerParamBase) / layerParamStride + 1);
+        title.append(control.title);
+        parameters.addParameter(new SoundParameter(title, id, control));
+        bridge.controlDefaults[index].store(static_cast<float>(control.normalized(control.initial)), std::memory_order_relaxed);
+        controlOverrides[index].store(noOverride, std::memory_order_relaxed);
+    }
     try {
         bridge.start();
     } catch (...) {
@@ -100,7 +133,12 @@ double Plugin::parameter(ParamID id) const noexcept {
         case gainId: return gain.load(std::memory_order_relaxed);
         case modeId: return mode.load(std::memory_order_relaxed);
         case bypassId: return bypass.load(std::memory_order_relaxed);
-        default: return 0.0;
+        default:
+            if (const auto index = controlIndex(id); index >= 0) {
+                const auto value = controlOverride(index);
+                return value < 0.f ? bridge.controlDefaults[index].load(std::memory_order_relaxed) : value;
+            }
+            return 0.0;
     }
 }
 
@@ -112,7 +150,9 @@ void Plugin::updateParameter(ParamID id, double value) noexcept {
         case gainId: gain.store(value, std::memory_order_relaxed); break;
         case modeId: mode.store(value, std::memory_order_relaxed); break;
         case bypassId: bypass.store(value, std::memory_order_relaxed); break;
-        default: break;
+        default:
+            if (const auto index = controlIndex(id); index >= 0)
+                controlOverrides[index].store(static_cast<float>(value), std::memory_order_relaxed);
     }
 }
 
@@ -123,12 +163,20 @@ tresult PLUGIN_API Plugin::setParamNormalized(ParamID id, ParamValue value) {
     return result;
 }
 
+ParamValue PLUGIN_API Plugin::getParamNormalized(ParamID id) {
+    return controlIndex(id) >= 0 ? parameter(id) : SingleComponentEffect::getParamNormalized(id);
+}
+
 void Plugin::editorChange(ParamID id, double value) {
-    if (id != gainId && id != modeId && id != bypassId)
+    const auto index = controlIndex(id);
+    if (index < 0 && id != gainId && id != modeId && id != bypassId)
         return;
     beginEdit(id);
-    setParamNormalized(id, value);
-    performEdit(id, parameter(id));
+    if (index < 0 || controlOverride(index) >= 0.f)
+        setParamNormalized(id, value);
+    else
+        bridge.controlDefaults[index].store(static_cast<float>(value), std::memory_order_relaxed);
+    performEdit(id, value);
     endEdit(id);
 }
 
@@ -136,13 +184,23 @@ tresult PLUGIN_API Plugin::getState(IBStream* stream) {
     if (!stream)
         return kInvalidArgument;
     auto program = bridge.getProgram();
+    ControlValues overrides;
+    for (std::size_t index = 0; index < overrides.size(); ++index)
+        overrides[index] = controlOverride(index);
     IBStreamer writer(stream, kLittleEndian);
     if (!writer.writeInt32u(stateVersion)
         || !writer.writeDouble(parameter(gainId))
         || !writer.writeDouble(parameter(modeId))
         || !writer.writeDouble(parameter(bypassId))
         || !writer.writeInt8u(bridge.visualizerVisible.load(std::memory_order_relaxed))
-        || !writer.writeInt32u(static_cast<uint32>(program.size()))
+        || !writer.writeInt32u(static_cast<uint32>(std::count_if(overrides.begin(), overrides.end(),
+                                                               [](float value) { return value >= 0.f; }))))
+        return kResultFalse;
+    for (std::size_t index = 0; index < overrides.size(); ++index) {
+        if (overrides[index] >= 0.f && (!writer.writeInt32u(controlId(index)) || !writer.writeFloat(overrides[index])))
+            return kResultFalse;
+    }
+    if (!writer.writeInt32u(static_cast<uint32>(program.size()))
         || writer.writeRaw(program.data(), static_cast<TSize>(program.size())) != static_cast<TSize>(program.size()))
         return kResultFalse;
     return kResultOk;
@@ -155,11 +213,27 @@ tresult PLUGIN_API Plugin::setState(IBStream* stream) {
     uint32 version{}, size{};
     double outputLevel{}, playback{}, muted{};
     uint8 visualizerVisible = 1;
-    if (!reader.readInt32u(version) || (version != 1 && version != stateVersion)
+    if (!reader.readInt32u(version) || version < 1 || version > stateVersion
         || !reader.readDouble(outputLevel) || !reader.readDouble(playback) || !reader.readDouble(muted)
         || !std::isfinite(outputLevel) || !std::isfinite(playback) || !std::isfinite(muted)
-        || (version >= 2 && !reader.readInt8u(visualizerVisible))
-        || !reader.readInt32u(size) || size < 2 || size > stateLimit)
+        || (version >= 2 && !reader.readInt8u(visualizerVisible)))
+        return kResultFalse;
+    ControlValues overrides;
+    overrides.fill(noOverride);
+    if (version >= 3) {
+        uint32 count{};
+        if (!reader.readInt32u(count) || count > controlCount)
+            return kResultFalse;
+        for (uint32 i = 0; i < count; ++i) {
+            uint32 id{};
+            float value{};
+            if (!reader.readInt32u(id) || !reader.readFloat(value) || !std::isfinite(value) || value < 0.f || value > 1.f)
+                return kResultFalse;
+            if (const auto index = controlIndex(id); index >= 0)
+                overrides[index] = value;
+        }
+    }
+    if (!reader.readInt32u(size) || size < 2 || size > stateLimit)
         return kResultFalse;
     std::string program(size, '\0');
     if (reader.readRaw(program.data(), size) != size || program.front() != '{' || program.back() != '}')
@@ -167,6 +241,8 @@ tresult PLUGIN_API Plugin::setState(IBStream* stream) {
     setParamNormalized(gainId, std::clamp(outputLevel, 0.0, 1.0));
     setParamNormalized(modeId, std::clamp(playback, 0.0, 1.0));
     setParamNormalized(bypassId, std::clamp(muted, 0.0, 1.0));
+    for (std::size_t index = 0; index < overrides.size(); ++index)
+        controlOverrides[index].store(overrides[index], std::memory_order_relaxed);
     bridge.audition.store(false, std::memory_order_relaxed);
     bridge.visualizerVisible.store(visualizerVisible != 0, std::memory_order_relaxed);
     bridge.setProgram(std::move(program), true);
@@ -254,6 +330,13 @@ struct AutomationCursor {
             offset = INT32_MAX;
     }
 };
+
+struct SoundAutomation {
+    ParamID id{};
+    AutomationCursor cursor;
+    int32 previousOffset{-1};
+    ParamValue previousValue{};
+};
 }
 
 template<class Sample>
@@ -285,12 +368,23 @@ tresult Plugin::render(ProcessData& data) noexcept {
     }
 
     std::array<AutomationCursor, 3> changes{};
+    std::array<SoundAutomation, controlCount> soundChanges;
+    std::size_t soundChangeCount{};
     constexpr std::array<ParamID, 3> ids{gainId, modeId, bypassId};
     if (auto* inputs = data.inputParameterChanges) {
         for (int32 i = 0; i < inputs->getParameterCount(); ++i) {
             auto* queue = inputs->getParameterData(i);
             if (!queue)
                 continue;
+            const auto id = queue->getParameterId();
+            if (controlIndex(id) >= 0 && queue->getPointCount() > 0) {
+                if (soundChangeCount < soundChanges.size()) {
+                    auto& change = soundChanges[soundChangeCount++];
+                    change = {id, {queue}, -1, parameter(id)};
+                    change.cursor.advance();
+                }
+                continue;
+            }
             for (std::size_t j = 0; j < ids.size(); ++j) {
                 if (queue->getParameterId() == ids[j]) {
                     changes[j].queue = queue;
@@ -299,6 +393,24 @@ tresult Plugin::render(ProcessData& data) noexcept {
             }
         }
     }
+
+    auto applySoundChanges = [&](int32 sample) {
+        for (std::size_t j = 0; j < soundChangeCount; ++j) {
+            auto& change = soundChanges[j];
+            auto& cursor = change.cursor;
+            while (cursor.offset <= sample) {
+                change.previousOffset = cursor.offset;
+                change.previousValue = cursor.value;
+                cursor.advance();
+            }
+            auto value = change.previousValue;
+            if (cursor.offset != INT32_MAX && cursor.offset > change.previousOffset) {
+                const auto fraction = static_cast<double>(sample - change.previousOffset) / (cursor.offset - change.previousOffset);
+                value += fraction * (cursor.value - value);
+            }
+            updateParameter(change.id, value);
+        }
+    };
 
     Event next{};
     int32 eventIndex = 0;
@@ -371,11 +483,18 @@ tresult Plugin::render(ProcessData& data) noexcept {
             bridge.scope[slot + 1].store(r, std::memory_order_relaxed);
         }
 
+        if (soundChangeCount && (frame == quantum - 1 || i == count - 1))
+            applySoundChanges(i);
         if (frame == quantum - 1) {
             const auto time = clock - frame;
             const auto position = (time / quantum) % requested.size();
-            requested[position] = blockActive && bridge.requests.push(
-                Request{generation, time, rate, blockTranspose, blockRestart ? 1U : 0U});
+            requested[position] = false;
+            if (blockActive) {
+                Request request{generation, time, rate, blockTranspose, blockRestart ? 1U : 0U};
+                for (std::size_t index = 0; index < request.controls.size(); ++index)
+                    request.controls[index] = controlOverride(index);
+                requested[position] = bridge.requests.push(request);
+            }
             blockActive = blockRestart = false;
             if (trigger != Mode::Midi)
                 blockTranspose = 0;
@@ -383,6 +502,8 @@ tresult Plugin::render(ProcessData& data) noexcept {
     }
 
     // Hosts can deliver changes without supplying any audio buffers.
+    if (!count)
+        applySoundChanges(INT32_MAX - 1);
     for (std::size_t j = 0; j < changes.size(); ++j) {
         auto* queue = changes[j].queue;
         if (queue && queue->getPointCount() && !count) {
@@ -410,5 +531,5 @@ tresult PLUGIN_API Plugin::process(ProcessData& data) {
 BEGIN_FACTORY_DEF("Matteo Bassi", "https://github.com/bassimatte/mantice", "")
 DEF_CLASS2(INLINE_UID_FROM_FUID(Mantice::uid), PClassInfo::kManyInstances,
            kVstAudioEffectClass, "MANTICE", 0, "Instrument|Synth",
-           "1.1.2", kVstVersionString, Mantice::Plugin::create)
+           "1.2.0", kVstVersionString, Mantice::Plugin::create)
 END_FACTORY

@@ -123,7 +123,7 @@ LIVE_PATCH_LAYER_KEYS = frozenset({
     "phaser_center_hz", "phaser_feedback", "phaser_stages",
 })
 LIVE_PATCH_GLOBAL_KEYS = frozenset({
-    "saturation", "master", "reverb", "shimmer", "binaural", "earth", "air",
+    "saturation", "master", "reverb", "shimmer", "flanger", "binaural", "earth", "air",
 })
 
 
@@ -900,6 +900,7 @@ class StreamingLayerFilter:
         self.filter_type = filter_type
         self.base_cutoff = float(cutoff)
         self.resonance = float(resonance)
+        self.host_resonance = False
         self.lfo_rate = float(lfo_rate)
         self.lfo_depth = float(lfo_depth)
         self.lfo_shape = lfo_shape
@@ -997,7 +998,19 @@ class StreamingLayerFilter:
         nyq = self._sample_rate * 0.5
         fc = float(np.clip(cutoff, 20.0, nyq * 0.99))
         try:
-            if self.filter_type == "lp":
+            if self.host_resonance and self.filter_type in ("lp", "hp", "bp"):
+                omega = np.pi * fc / nyq
+                cosine = np.cos(omega)
+                alpha = np.sin(omega) / (2.0 * max(0.1, self.resonance))
+                if self.filter_type == "bp":
+                    b0, b1, b2 = alpha, 0.0, -alpha
+                else:
+                    sign = 1.0 if self.filter_type == "hp" else -1.0
+                    b0 = (1.0 + sign * cosine) * 0.5
+                    b1, b2 = -sign * 2.0 * b0, b0
+                a0 = 1.0 + alpha
+                self._sos = np.array([[b0 / a0, b1 / a0, b2 / a0, 1.0, -2.0 * cosine / a0, (1.0 - alpha) / a0]])
+            elif self.filter_type == "lp":
                 self._sos = butter(2, fc / nyq, btype="low", output="sos")
             elif self.filter_type == "hp":
                 self._sos = butter(2, fc / nyq, btype="high", output="sos")
@@ -1179,7 +1192,7 @@ class StreamingFlanger:
         if self.wet < 0.001:
             return stereo
         n = len(stereo)
-        fb = float(np.clip(self.feedback, 0.0, 0.95))
+        fb = float(np.clip(self.feedback, -0.95, 0.95))
 
         # LFO: precompute delay in samples for every sample in the chunk
         lfo_inc  = 2.0 * np.pi * self.rate / self._sample_rate
@@ -1422,6 +1435,7 @@ class StreamingFDNReverb:
         _MAX_CHUNK = 8192
         self._pre_fifo_L = np.zeros(self._pre_delay_samps + _MAX_CHUNK, dtype=np.float64)
         self._pre_fifo_R = np.zeros(self._pre_delay_samps + _MAX_CHUNK, dtype=np.float64)
+        self._live_pre_delay = None
 
         # Per-line LFO state
         rng = np.random.default_rng(seed=42)
@@ -1429,6 +1443,12 @@ class StreamingFDNReverb:
         self._lfo_rates  = rng.uniform(0.1, 0.5, self._N_LINES)   # Hz
 
     # ------------------------------------------------------------------
+
+    def set_live_pre_delay(self, milliseconds: float) -> None:
+        if self._live_pre_delay is None:
+            self._live_pre_delay = np.zeros((2, self._MAX_PRE_DELAY + 8192), dtype=np.float64)
+            self._live_pre_position = 0
+        self._pre_delay_samps = min(self._MAX_PRE_DELAY, int(milliseconds * self.SR / 1000.0))
 
     def copy_state(self) -> "StreamingFDNReverb":
         """Deep-copy mutable state for crossfade old_engine."""
@@ -1474,7 +1494,14 @@ class StreamingFDNReverb:
         # ── Pre-delay ────────────────────────────────────────────────────
         # R2: Process L and R independently through pre-delay
         pd = self._pre_delay_samps
-        if pd > 0:
+        if self._live_pre_delay is not None:
+            ring = self._live_pre_delay
+            write = (self._live_pre_position + np.arange(n)) % ring.shape[1]
+            ring[0, write], ring[1, write] = in_L, in_R
+            read = (write - pd) % ring.shape[1]
+            fdn_in_L, fdn_in_R = ring[:, read]
+            self._live_pre_position = (self._live_pre_position + n) % ring.shape[1]
+        elif pd > 0:
             # FIFO shift: oldest n samples become fdn_in; new stereo appended
             fdn_in_L = self._pre_fifo_L[:n].copy()
             fdn_in_R = self._pre_fifo_R[:n].copy()
@@ -1823,6 +1850,12 @@ class StreamingDroneEngine:
             pitch_semitones=float(shimmer_cfg.get("pitch_semitones", 12.0)),
             feedback=float(shimmer_cfg.get("feedback", 0.5)),
         )
+        flanger_cfg = preset.get("flanger") or {}
+        self._master_flanger = StreamingFlanger(
+            rate=float(flanger_cfg.get("rate", 0.25)), depth=float(flanger_cfg.get("depth", 0.5)),
+            feedback=float(flanger_cfg.get("feedback", 0.4)), wet=float(flanger_cfg.get("wet", 0.0)),
+            sample_rate=self._effect_sample_rate,
+        )
 
         # Streaming binaural — applied post-chain as the very last effect
         self._binaural_cfg = preset.get("binaural") or {}
@@ -1839,7 +1872,7 @@ class StreamingDroneEngine:
         ]
         self._global_automations = parse_global_automation(preset, seed=self._seed)
 
-    def next_chunk(self, n_samples: Optional[int] = None) -> np.ndarray:
+    def next_chunk(self, n_samples: Optional[int] = None, host_controls=None) -> np.ndarray:
         """Generate the next chunk of stereo audio (n_samples, 2)."""
         n = n_samples or self.chunk_size
 
@@ -1875,6 +1908,8 @@ class StreamingDroneEngine:
         if self._duration_samples > 0 and (self._layer_automations or self._global_automations):
             t_norm = min(1.0, self._samples_elapsed / self._duration_samples)
             automation_ramps = self._compute_automation_ramps(t_norm, n)
+        if host_controls is not None:
+            host_controls(self, automation_ramps, n)
 
         # Layers — signal chain: Synthesis → Filter → Distortion → Pan → Chorus → Flanger → Phaser
         for i, (layer, panner, chorus, layer_filter, distortion, flanger, phaser) in enumerate(zip(
@@ -1942,6 +1977,7 @@ class StreamingDroneEngine:
         if automation_ramps and "shimmer_wet" in automation_ramps.get('global', {}):
             self._shimmer.wet = automation_ramps['global']["shimmer_wet"]
         stereo = self._shimmer.next_chunk(stereo)
+        stereo = self._master_flanger.next_chunk(stereo)
 
         # Earth & Air added post-reverb — environmental constants, kept dry
         if self.earth_cfg and self.earth_cfg.get("enabled", True):
@@ -2399,6 +2435,11 @@ class StreamingDroneEngine:
         self._shimmer._speed = 2.0 ** (
             float(shimmer.get("pitch_semitones", 12.0)) / 12.0
         )
+        flanger = new_preset.get("flanger") or {}
+        self._master_flanger.wet = float(flanger.get("wet", 0.0))
+        self._master_flanger.rate = float(flanger.get("rate", 0.25))
+        self._master_flanger.depth = float(flanger.get("depth", 0.5))
+        self._master_flanger.feedback = float(flanger.get("feedback", 0.4))
 
         self._binaural_cfg = deepcopy(new_preset.get("binaural") or {})
         self.earth_cfg = deepcopy(new_preset.get("earth"))
@@ -2548,6 +2589,7 @@ class _ShallowCopy:
         self._master = engine._master.copy_state()
         self._reverb  = engine._reverb.copy_state()
         self._shimmer = engine._shimmer.copy_state()
+        self._master_flanger = engine._master_flanger
         self._binaural_cfg = engine._binaural_cfg
         self._binaural_t   = engine._binaural_t
         self._crossfade_remaining = 0
@@ -2597,6 +2639,7 @@ class _ShallowCopy:
 
         stereo = self._reverb.next_chunk(stereo)
         stereo = self._shimmer.next_chunk(stereo)
+        stereo = self._master_flanger.next_chunk(stereo)
 
         stereo = self._master.process(stereo)
 

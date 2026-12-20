@@ -64,7 +64,7 @@ def stage(bundle, sdk, site, signing_identity):
         copy_tree(ROOT / relative, application / relative)
     (application / "vst3").mkdir(parents=True)
     for source in (ROOT / "vst3").iterdir():
-        if source.suffix in (".py", ".js") and source.name != "stage.py":
+        if source.suffix in (".py", ".js", ".def") and source.name != "stage.py":
             shutil.copy2(source, application / "vst3" / source.name)
     shutil.copy2(ROOT / "README.md", application / "README.md")
     if (resources / "moduleinfo.json").is_file():

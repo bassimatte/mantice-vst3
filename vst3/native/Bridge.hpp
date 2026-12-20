@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Automation.hpp"
+
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -12,7 +14,6 @@
 namespace Mantice {
 constexpr unsigned quantum = 512;
 constexpr unsigned latency = 4096;
-constexpr unsigned layerLimit = 24;
 constexpr unsigned scopeSize = 4096;
 constexpr unsigned scopeCapacity = 4 * scopeSize;
 constexpr std::size_t stateLimit = 48 * 1024 * 1024;
@@ -23,6 +24,7 @@ struct Request {
     uint32_t rate{};
     int32_t transpose{};
     uint32_t restart{};
+    ControlValues controls{};
 };
 
 struct Audio {
@@ -91,6 +93,7 @@ public:
     std::array<std::atomic<float>, layerLimit> meters{};
     std::atomic<int> journeyIndex{-1};
     std::atomic<unsigned> lateBlocks{};
+    std::array<std::atomic<float>, controlCount> controlDefaults{};
 
 private:
     void run();

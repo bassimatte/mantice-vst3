@@ -21,6 +21,7 @@ import uvicorn
 import yaml
 
 from engine import web_server as web
+from .automation import GLOBAL_CONTROLS, LAYER_CONTROLS
 from .community import CommunityCatalog
 from .program import ROOT, SAMPLES, atomic_bytes, default_params, factory_path, pack
 
@@ -120,6 +121,10 @@ def start_editor(program):
     @application.get("/vst3/current")
     async def current():
         return program.serialized or {"params": default_params(), "seed": 42}
+
+    @application.get("/vst3/automation")
+    async def automation_controls():
+        return {"global": GLOBAL_CONTROLS, "layer": LAYER_CONTROLS}
 
     @application.post("/vst3/pack")
     async def pack_program(request: Request):

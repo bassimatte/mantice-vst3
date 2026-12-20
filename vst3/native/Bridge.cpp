@@ -277,6 +277,12 @@ void Bridge::run() {
                 break;
             message.clear();
             if (child.responseError(message)) {
+                if (child.response.size() != sizeof(ControlValues))
+                    break;
+                ControlValues values;
+                std::memcpy(values.data(), child.response.data(), sizeof(values));
+                for (std::size_t index = 0; index < values.size(); ++index)
+                    controlDefaults[index].store(values[index], std::memory_order_relaxed);
                 if (pendingHostRevision)
                     restored.store(pendingHostRevision, std::memory_order_release);
                 error({});
@@ -311,12 +317,16 @@ void Bridge::run() {
         Audio block{};
         block.generation = request.generation;
         block.position = request.position;
-        const std::array<int32_t, 4> requestBody{
-            static_cast<int32_t>(quantum), static_cast<int32_t>(request.rate),
-            request.transpose, (request.restart || processedGeneration != request.generation) ? 1 : 0
+        struct {
+            std::array<int32_t, 4> header;
+            ControlValues controls;
+        } requestBody{
+            {static_cast<int32_t>(quantum), static_cast<int32_t>(request.rate), request.transpose,
+             (request.restart || processedGeneration != request.generation) ? 1 : 0},
+            request.controls
         };
         processedGeneration = request.generation;
-        if (!child.command('R', requestBody.data(), sizeof(requestBody)))
+        if (!child.command('R', &requestBody, sizeof(requestBody)))
             break;
         message.clear();
         if (child.responseError(message)) {

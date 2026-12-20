@@ -111,7 +111,38 @@ class WorkerTests(unittest.TestCase):
         blocks = [program.render(512, 48000, 0, False) for _ in range(34)]
         self.assertGreater(np.max(np.abs(blocks[-1])), 0.01)
 
+    def test_host_controls_keep_layer_slots_and_override_preset_curves(self):
+        from vst3.automation import CONTROL_COUNT, GLOBAL_CONTROLS, LAYER_CONTROLS
+        from vst3.program import Program, default_params
+
+        preset = default_params()
+        first = preset["layers"][0]
+        preset["layers"] = [
+            {**first, "muted": True},
+            {**first, "muted": False, "type": "subtractive", "filter_type": "lp", "filter_cutoff": 20,
+             "automation": {"filter_cutoff": {"enabled": True, "start": 80, "end": 80}}},
+        ]
+        program = Program()
+        program.configure({"params": preset})
+        values = np.full(CONTROL_COUNT, -1, dtype="<f4")
+        layer2 = len(GLOBAL_CONTROLS) + len(LAYER_CONTROLS)
+        cutoff = next(i for i, control in enumerate(LAYER_CONTROLS) if control.key == "filter_cutoff")
+        root = next(i for i, control in enumerate(LAYER_CONTROLS) if control.key == "root")
+        grain = next(i for i, control in enumerate(LAYER_CONTROLS) if control.key == "density")
+        values[layer2 + cutoff] = LAYER_CONTROLS[cutoff].normalized(6000)
+        values[layer2 + root] = LAYER_CONTROLS[root].normalized(330)
+        values[layer2 + grain] = 1  # A granular-only control is safe on a subtractive layer.
+        for _ in range(10):
+            audio = program.render(512, 48000, 12, False, values)
+        engine = program.voice.engine
+        self.assertEqual(engine._layer_source_indices, [1])
+        self.assertAlmostEqual(engine.layers[0].root, 660, places=3)
+        self.assertGreater(engine.filters[0].base_cutoff, 5900)
+        self.assertGreater(np.max(np.abs(audio)), 0.01)
+        self.assertEqual(program.serialized["params"]["layers"][1]["filter_cutoff"], 20)
+
     def test_editor_jobs(self):
+        from vst3.automation import CONTROL_COUNT
         from vst3.program import ROOT
         with socket.socket() as test_socket:
             try:
@@ -131,7 +162,9 @@ class WorkerTests(unittest.TestCase):
 
             try:
                 self.assertEqual(receive(), (False, b""))
-                self.assertEqual(send(b"S", b"{}"), (False, b""))
+                failed, controls = send(b"S", b"{}")
+                self.assertFalse(failed, controls)
+                self.assertEqual(len(controls), CONTROL_COUNT * 4)
                 failed, url = send(b"E")
                 self.assertFalse(failed, url)
                 origin = url.decode().split("/vst3/open/")[0]
@@ -175,7 +208,10 @@ class WorkerTests(unittest.TestCase):
                     **params, "layers": [{**params["layers"][0], "type": "wavetable", "wavetable_source": imported["source"]}]
                 }}))
                 self.assertIn(imported["source"], packed["assets"])
-                self.assertEqual(send(b"S", json.dumps(packed).encode()), (False, b""))
+                failed, controls = send(b"S", json.dumps(packed).encode())
+                self.assertFalse(failed, controls)
+                self.assertEqual(len(controls), CONTROL_COUNT * 4)
+                self.assertTrue(json.loads(request("/vst3/automation"))["layer"])
                 failed, raw = send(b"R", struct.pack("<IIiI", 512, 48000, 0, 1))
                 self.assertFalse(failed, raw)
                 self.assertEqual(len(raw), 4196)

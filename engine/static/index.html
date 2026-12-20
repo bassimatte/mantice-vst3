@@ -4570,6 +4570,7 @@ async function loadCommunityPreset(id, el) {
 
 // ── Apply params to UI controls ─────────────────────────────────────────────
 function applyParamsToUI(p) {
+  window.manticeHostClearControlDisplay?.();
   $('duration').value = p.duration;
 
   // Binaural
@@ -6598,6 +6599,10 @@ function updateBinauralUI() {
 
 // ── Collect current params ──────────────────────────────────────────────────
 function collectParams() {
+  return window.manticeHostCollectParams ? window.manticeHostCollectParams(collectUIParams) : collectUIParams();
+}
+
+function collectUIParams() {
   if (!currentParams) return null;
   const p = JSON.parse(JSON.stringify(currentParams));
   p.duration = parseFloat($('duration').value);

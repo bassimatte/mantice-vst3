@@ -77,6 +77,12 @@ using namespace Steinberg;
         }
     }
     self.sentScopeEnd = visualizerVisible ? scopeEnd : 0;
+    NSMutableDictionary* controls = [NSMutableDictionary dictionary];
+    for (std::size_t index = 0; index < Mantice::controlCount; ++index) {
+        const auto value = plugin->controlOverride(index);
+        if (value >= 0.f)
+            controls[[NSString stringWithFormat:@"%u", Mantice::controlId(index)]] = @(value);
+    }
     NSDictionary* info = @{
         @"visualizer": @(visualizerVisible),
         @"scopeAudio": audio,
@@ -84,6 +90,7 @@ using namespace Steinberg;
         @"gain": @(plugin->parameter(Mantice::gainId)),
         @"mode": @(plugin->parameter(Mantice::modeId)),
         @"bypass": @(plugin->parameter(Mantice::bypassId)),
+        @"controls": controls,
         @"audition": @(audible),
         @"ready": @(bridge.online.load(std::memory_order_relaxed)),
         @"peak": @(bridge.peak.load(std::memory_order_relaxed)),

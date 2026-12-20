@@ -52,6 +52,8 @@ def run():
 
     try:
         prepare_library()
+        import numpy as np
+        from vst3.automation import CONTROL_COUNT, preset_controls
         from vst3.program import Journey, MAX_STATE, Program
         from vst3.editor_server import start_editor
         program = Program()
@@ -73,15 +75,17 @@ def run():
         try:
             if command == b"S":
                 program.configure(json.loads(data))
-                send()
+                send(preset_controls(program.serialized.get("params") or program.default_ui).tobytes())
             elif command == b"E":
                 editor_url = editor_url or start_editor(program)
                 send(editor_url.encode())
             elif command == b"R":
-                frames, rate, transpose, restart = struct.unpack("<IIiI", data)
-                if frames != 512 or not 8000 <= rate <= 384000 or not -64 <= transpose <= 67:
+                frames, rate, transpose, restart = struct.unpack_from("<IIiI", data)
+                if (frames != 512 or not 8000 <= rate <= 384000 or not -64 <= transpose <= 67
+                        or len(data) not in (16, 16 + 4 * CONTROL_COUNT)):
                     raise ValueError("Unsupported audio request.")
-                audio = program.render(frames, rate, transpose, bool(restart))
+                values = np.frombuffer(data, dtype="<f4", offset=16) if len(data) > 16 else None
+                audio = program.render(frames, rate, transpose, bool(restart), values)
                 journey = program.voice if isinstance(program.voice, Journey) else None
                 voice = journey.voice if journey else program.voice
                 peaks = [-60.0] * 24

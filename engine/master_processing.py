@@ -218,23 +218,25 @@ class MasterProcessor:
         self._output_gain = 10 ** (float(self.master_cfg.get("output_gain_db", 0.0)) / 20.0)
         
         # Pre-compute compression parameters (optimization: avoid recomputing every chunk)
-        if self._comp_cfg:
-            threshold_db = float(self._comp_cfg.get("threshold_db", 0.0))
-            ratio        = float(self._comp_cfg.get("ratio", 2.0))
-            makeup_db    = float(self._comp_cfg.get("makeup_db", 0.0))
-            attack_ms    = float(self._comp_cfg.get("attack_ms",  _DEFAULT_ATTACK_MS))
-            release_ms   = float(self._comp_cfg.get("release_ms", _DEFAULT_RELEASE_MS))
-            knee_db      = float(self._comp_cfg.get("knee_db",    _DEFAULT_KNEE_DB))
-            
-            self._comp_threshold = 10 ** (threshold_db / 20.0)
-            self._comp_makeup    = 10 ** (makeup_db / 20.0)
-            self._comp_ratio     = ratio
-            self._comp_knee_db   = knee_db
-            self._comp_attack_coef  = exp(-1.0 / (max(attack_ms,  0.1) * 0.001 * self.sr))
-            self._comp_release_coef = exp(-1.0 / (max(release_ms, 1.0) * 0.001 * self.sr))
-            self._comp_enabled = ratio > 1.01 or abs(makeup_db) >= 0.1
-        else:
+        self._update_compressor()
+
+    def _update_compressor(self):
+        cfg = self._comp_cfg
+        if not cfg:
             self._comp_enabled = False
+            return
+        threshold = float(cfg.get("threshold_db", 0.0))
+        ratio = float(cfg.get("ratio", 2.0))
+        makeup = float(cfg.get("makeup_db", 0.0))
+        attack = float(cfg.get("attack_ms", _DEFAULT_ATTACK_MS))
+        release = float(cfg.get("release_ms", _DEFAULT_RELEASE_MS))
+        self._comp_threshold = 10 ** (threshold / 20.0)
+        self._comp_makeup = 10 ** (makeup / 20.0)
+        self._comp_ratio = ratio
+        self._comp_knee_db = float(cfg.get("knee_db", _DEFAULT_KNEE_DB))
+        self._comp_attack_coef = exp(-1.0 / (max(attack, 0.1) * 0.001 * self.sr))
+        self._comp_release_coef = exp(-1.0 / (max(release, 1.0) * 0.001 * self.sr))
+        self._comp_enabled = ratio > 1.01 or abs(makeup) >= 0.1
 
     def process(self, chunk: np.ndarray) -> np.ndarray:
         processed, out_dtype = _as_stereo(chunk)
@@ -303,7 +305,26 @@ class MasterProcessor:
 
     def set_air_db(self, value_db: float) -> None:
         """Update air (high-shelf) EQ gain, preserving filter states where possible."""
-        self.master_cfg.setdefault("eq", {})["air_db"] = float(value_db)
+        self.set_live_controls({"eq_air_db": float(value_db)})
+
+    def set_live_controls(self, values: dict[str, float]) -> None:
+        eq, comp = self.master_cfg.setdefault("eq", {}), self._comp_cfg
+        eq_changed = comp_changed = False
+        for key, value in values.items():
+            if key.startswith("eq_") and eq.get(key[3:]) != value:
+                eq[key[3:]] = value
+                eq_changed = True
+            elif key.startswith("comp_") and comp.get(key[5:]) != value:
+                comp[key[5:]] = value
+                comp_changed = True
+        if "output_gain_db" in values:
+            self.master_cfg["output_gain_db"] = values["output_gain_db"]
+            self.set_output_gain_db(values["output_gain_db"])
+        if comp_changed:
+            self.master_cfg["comp"] = comp
+            self._update_compressor()
+        if not eq_changed:
+            return
         old_filters = self._filters
         self._filters = []
         for sos in _build_filter_chain(self.master_cfg, self.sr):
@@ -312,8 +333,9 @@ class MasterProcessor:
                 "zi_l": sosfilt_zi(sos) * 0.0,
                 "zi_r": sosfilt_zi(sos) * 0.0,
             })
-        # Preserve filter states (same shape guaranteed for same filter order)
-        for new_stage, old_stage in zip(self._filters, old_filters):
-            if new_stage["zi_l"].shape == old_stage["zi_l"].shape:
+        # A band crossing its bypass threshold can insert or remove a stage.
+        # Keep the stage history only while the layout stays the same.
+        if len(self._filters) == len(old_filters):
+            for new_stage, old_stage in zip(self._filters, old_filters):
                 new_stage["zi_l"] = old_stage["zi_l"].copy()
                 new_stage["zi_r"] = old_stage["zi_r"].copy()

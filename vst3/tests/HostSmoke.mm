@@ -1,6 +1,8 @@
 #import <AppKit/AppKit.h>
 #import <WebKit/WebKit.h>
 
+#include "../native/Automation.hpp"
+#include "base/source/fobject.h"
 #include "base/source/fstreamer.h"
 #include "pluginterfaces/gui/iplugview.h"
 #include "pluginterfaces/vst/ivstaudioprocessor.h"
@@ -26,6 +28,9 @@ using namespace Steinberg::Vst;
 using namespace std::chrono_literals;
 
 namespace {
+constexpr ParamID layer1Cutoff = Mantice::layerParamBase + 1;
+constexpr ParamID layer2Volume = Mantice::layerParamBase + Mantice::layerParamStride;
+
 void require(bool condition, const char* message) {
     if (!condition)
         throw std::runtime_error(message);
@@ -48,7 +53,7 @@ struct Host {
                 "Editor controller unavailable");
         require(component->getBusCount(kAudio, kInput) == 0 && component->getBusCount(kAudio, kOutput) == 1
                 && component->getBusCount(kEvent, kInput) == 1, "Incorrect audio or event busses");
-        require(controller->getParameterCount() == 3, "Incorrect number of plug-in parameters");
+        require(controller->getParameterCount() == 3 + Mantice::controlCount, "Incorrect number of plug-in parameters");
         SpeakerArrangement format = SpeakerArr::kStereo;
         require(processor->setBusArrangements(nullptr, 0, &format, 1) == kResultTrue, "Stereo bus rejected");
     }
@@ -98,7 +103,7 @@ struct Capture {
 
 template<typename Sample>
 Capture render(Host& host, int rate, std::size_t frames, int processMode,
-               bool transport, bool midi = false, bool bypass = false) {
+               bool transport, bool midi = false, bool bypass = false, bool cutoffSweep = false) {
     constexpr bool single = std::is_same_v<Sample, float>;
     const auto symbol = single ? kSample32 : kSample64;
     host.begin(rate, symbol, processMode);
@@ -151,6 +156,10 @@ Capture render(Host& host, int rate, std::size_t frames, int processMode,
             const ParamID bypassId = 102;
             automation.addParameterData(bypassId, index)->addPoint(1903 - static_cast<int32>(i), 1.0, index);
         }
+        if (cutoffSweep && inBlock(8000)) {
+            int32 index{};
+            automation.addParameterData(layer1Cutoff, index)->addPoint(8000 - static_cast<int32>(i), 1.0, index);
+        }
         require(host.processor->process(data) == kResultOk, "Audio process failed");
         for (int32 n = 0; n < data.numSamples; ++n) {
             require(std::isfinite(l[n]) && std::isfinite(r[n]), "Non-finite audio output");
@@ -163,6 +172,74 @@ Capture render(Host& host, int rate, std::size_t frames, int processMode,
     }
     host.end();
     return result;
+}
+
+struct HostEdits : FObject, IComponentHandler {
+    ParamID edited{Steinberg::Vst::kNoParamId};
+    ParamValue value{};
+    bool began{}, ended{};
+
+    REFCOUNT_METHODS(FObject)
+    DEFINE_INTERFACES
+    DEF_INTERFACE(IComponentHandler)
+    END_DEFINE_INTERFACES(FObject)
+
+    tresult PLUGIN_API beginEdit(ParamID id) override {
+        if (id == layer1Cutoff) began = true;
+        return kResultOk;
+    }
+    tresult PLUGIN_API performEdit(ParamID id, ParamValue newValue) override {
+        if (id == layer1Cutoff) {
+            edited = id;
+            value = newValue;
+        }
+        return kResultOk;
+    }
+    tresult PLUGIN_API endEdit(ParamID id) override {
+        if (id == layer1Cutoff) ended = true;
+        return kResultOk;
+    }
+    tresult PLUGIN_API restartComponent(int32) override { return kResultOk; }
+};
+
+void testHostControls(const std::string& path) {
+    Host host(path);
+    auto* controller = host.controller;
+    bool cutoffAvailable = false;
+    for (int32 index = 0; index < controller->getParameterCount(); ++index) {
+        ParameterInfo info{};
+        require(controller->getParameterInfo(index, info) == kResultOk, "Host could not read VST3 parameter metadata");
+        if (info.id == layer1Cutoff)
+            cutoffAvailable = (info.flags & ParameterInfo::kCanAutomate) && info.stepCount == 0;
+    }
+    require(cutoffAvailable && controller->normalizedParamToPlain(layer1Cutoff, 0) == 20,
+            "The host cannot automate the layer filter cutoff");
+
+    const std::string patch = R"({"params":{"name":"Test sweep","layers":[{"name":"Sweep","type":"subtractive","root":440,"voices":1,"waveform":"saw","amp_min":0.18,"amp_max":0.2,"sub_mix":0,"filter_type":"lp","filter_cutoff":20},{"name":"Second layer","type":"subtractive","root":660,"voices":1,"amp_min":0.1,"amp_max":0.15,"filter_type":"off"}]}})";
+    MemoryStream previous;
+    IBStreamer writer(&previous, kLittleEndian);
+    require(writer.writeInt32u(2) && writer.writeDouble(0.75) && writer.writeDouble(0) && writer.writeDouble(0)
+            && writer.writeInt8u(1) && writer.writeInt32u(static_cast<uint32>(patch.size()))
+            && writer.writeRaw(patch.data(), static_cast<TSize>(patch.size())) == static_cast<TSize>(patch.size()),
+            "Could not create an old project fixture for the host filter test");
+    previous.seek(0, IBStream::kIBSeekSet, nullptr);
+    require(host.component->setState(&previous) == kResultOk, "Could not recall a v2 patch");
+    controller->setParamNormalized(layer2Volume, 0.0);
+    controller->setParamNormalized(layer1Cutoff, 0.0);
+    const auto closed = render<float>(host, 48000, 30000, kOffline, true);
+    const auto sweep = render<float>(host, 48000, 30000, kOffline, true, false, false, true);
+    require(sweep.peak(7000, 10000) < 0.01 && sweep.peak(20000, 29000) > 0.04
+            && sweep.peak(20000, 29000) > 5 * closed.peak(20000, 29000),
+            "Cutoff automation did not open the actual layer filter");
+
+    MemoryStream saved;
+    require(host.component->getState(&saved) == kResultOk, "Could not save host controls");
+    saved.seek(0, IBStream::kIBSeekSet, nullptr);
+    Host reopened(path);
+    require(reopened.component->setState(&saved) == kResultOk
+            && reopened.controller->getParamNormalized(layer1Cutoff) == 1
+            && reopened.controller->getParamNormalized(layer2Volume) == 0, "Host settings did not survive project recall");
+    std::cout << "Host automation verified cutoff, layer addressing, and project recall\n";
 }
 
 WKWebView* findWebView(NSView* parent) {
@@ -204,6 +281,8 @@ bool waitForEditor(WKWebView* web, NSString* expression) {
 
 void testEditor(Host& host, bool refreshCommunity) {
     [NSApplication sharedApplication];
+    auto edits = owned(new HostEdits);
+    require(host.controller->setComponentHandler(edits) == kResultOk, "The editor did not accept host edit callbacks");
     auto* window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1160, 760)
                                               styleMask:NSWindowStyleMaskTitled
                                                 backing:NSBackingStoreBuffered defer:NO];
@@ -363,7 +442,21 @@ void testEditor(Host& host, bool refreshCommunity) {
             " && document.getElementById('vst3-community-message').textContent === 'GitHub rate limit'"),
                 "A GitHub response error was treated as a successful check or as offline");
     }
+    evaluate(web, @"document.getElementById('gallery-close').click();"
+        "activeLayerIdx = 0; showLayerParams(currentParams.layers[0]);"
+        "document.querySelector('[data-subtab=filter]').click();"
+        "const cutoff = document.getElementById('lp-filter_cutoff');"
+        "cutoff.value = 2300; cutoff.dispatchEvent(new Event('input',{bubbles:true}));");
+    for (auto limit = std::chrono::steady_clock::now() + 3s; !edits->ended && std::chrono::steady_clock::now() < limit;)
+        tick();
+    require(edits->began && edits->edited == layer1Cutoff && edits->ended
+            && std::abs(host.controller->normalizedParamToPlain(edits->edited, edits->value) - 2300) < 0.01,
+            "Moving the cutoff in the editor did not send a complete Configure gesture");
+    host.controller->setParamNormalized(layer1Cutoff, host.controller->plainParamToNormalized(layer1Cutoff, 530));
+    require(waitForEditor(web, @"Number(document.getElementById('lp-filter_cutoff').value) === 530"),
+            "The editor did not reflect the cutoff sent from the host");
     require(view->removed() == kResultOk, "Editor did not detach");
+    host.controller->setComponentHandler(nullptr);
     [window orderOut:nil];
     std::cout << "Editor verified the visualizer, project state, and community gallery\n";
 }
@@ -418,6 +511,7 @@ int main(int argc, char** argv) {
             require(restored.component->setState(&legacy) == kResultOk
                     && restored.controller->getParamNormalized(100) == 0.65
                     && restored.controller->getParamNormalized(101) == 0.5, "Version 1 project state is unreadable");
+            testHostControls(argv[1]);
             return 0;
         } catch (const std::exception& error) {
             std::cerr << error.what() << "\n";

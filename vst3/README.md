@@ -14,9 +14,17 @@ MANTICE is a stereo drone instrument for Apple Silicon Macs running macOS 14 or 
 | MIDI | A note starts and gates the drone. The most recent held note sets pitch and velocity. MIDI note 60 retains the preset pitch. During a journey, an incoming pitch applies to the next morphing voice. |
 | Free Run | Plays whenever the DAW is processing the track. |
 
-The editor's Play and Stop buttons control audition through the same DAW output. The host can automate **Plug-in Output**, **Playback**, and **Bypass**. Use MANTICE's Automation panel for synth, mix, and effect modulation. Toggle **Settings → Show visualizer** to reclaim the space used by the Aurora and spectrum. MANTICE remembers the setting with the DAW project. Preset durations set the time scale for those curves, which stay at their final value after the duration elapses. Journey rows have their own holds, morphs, and loop mode.
+The editor's Play and Stop buttons control audition through the same DAW output. Toggle **Settings → Show visualizer** to reclaim the space used by the Aurora and spectrum. MANTICE remembers the setting with the DAW project. Preset durations set the time scale for MANTICE's own automation curves, which stay at their final value after the duration elapses. Journey rows have their own holds, morphs, and loop mode.
 
 DAW sessions store the patch, seed, automation curves, journey, output parameters, and any imported audio referenced by the patch or journey. The editor's Files menu handles MANTICE YAML import and export. Use your DAW to bounce audio. MANTICE's per-user sample library lives under `~/Library/Application Support/MANTICE VST3/Library`. Freesound search and retrieval require network access and a `FREESOUND_API_KEY` in the host application's environment.
+
+## Host automation in Ableton Live
+
+Expand MANTICE's device panel, click **Configure**, then move a control in the MANTICE editor. To map an actual layer filter, select a layer, open **Filter**, choose **Low Pass**, **High Pass**, or **Band Pass**, and move **Cutoff**. Live adds **Layer 1 Filter Cutoff** or the corresponding layer number. You can then draw automation or map that parameter to a Rack Macro or a Max for Live LFO.
+
+The host can control layer tuning, levels, filters and filter LFOs, spatial motion, synthesis controls, and layer effects. Global controls include reverb, shimmer, flanger, saturation, Earth, Air, binaural, EQ, and compression. The original **Plug-in Output**, **Playback**, and **Bypass** parameters retain their IDs. Engine types, sample and wavetable selection, voice counts, effect modes, and other structural choices remain in MANTICE's editor.
+
+Layer mappings follow numbered slots for up to 24 layers. An empty slot has no sound to control, and engine-specific parameters apply when the slot uses that synthesis engine. Host values override MANTICE's internal automation for the same control and are applied at the worker's 512-sample block rate. MANTICE keeps the current host values with the DAW project. The underlying preset still has its own settings and automation curves.
 
 ## Community presets
 

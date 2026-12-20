@@ -102,6 +102,7 @@ class StreamingWavetableLayer:
         voices = max(1, min(12, int(cfg.get("voices", 3))))
         root = max(1.0, float(cfg.get("root", 110.0)))
         detune = max(0.0, float(cfg.get("wavetable_detune_cents", 7.0)))
+        self.root, self.detune = root, detune
         offsets = np.linspace(-detune, detune, voices, dtype=np.float32) if voices > 1 else np.zeros(1, dtype=np.float32)
         self.freqs = (root * np.power(2.0, offsets / 1200.0)).astype(np.float32)
 
@@ -122,24 +123,14 @@ class StreamingWavetableLayer:
 
         amp_min = float(cfg.get("amp_min", 0.01))
         amp_max = float(cfg.get("amp_max", 0.05))
-        base_amplitude = max(0.0, (amp_min + amp_max) * 0.5)
+        self._base_amplitude = max(0.0, (amp_min + amp_max) * 0.5)
         spread = float(np.clip(cfg.get("wavetable_unison_spread", 0.8), 0.0, 1.0))
         blend = float(np.clip(cfg.get("wavetable_unison_blend", 0.75), 0.0, 1.0))
-        normalized_voice_positions = (
+        self._normalized_voice_positions = (
             np.linspace(-1.0, 1.0, voices, dtype=np.float32)
             if voices > 1 else np.zeros(1, dtype=np.float32)
         )
-        blend_weights = 1.0 - (1.0 - blend) * np.abs(normalized_voice_positions)
-        # Preserve the approximate power of the legacy three-voice default,
-        # while keeping perceived energy stable as Voice Count changes.
-        weight_energy = max(1e-8, float(np.sqrt(np.sum(blend_weights ** 2))))
-        self.amplitudes = (
-            blend_weights * (base_amplitude * np.sqrt(3.0) / weight_energy)
-        ).astype(np.float32)
-        pan_positions = 0.5 + normalized_voice_positions * (0.5 * spread)
-        pan_angles = pan_positions * np.float32(np.pi / 2.0)
-        self._voice_left_gains = (self.amplitudes * np.cos(pan_angles)).astype(np.float32)
-        self._voice_right_gains = (self.amplitudes * np.sin(pan_angles)).astype(np.float32)
+        self.set_unison_mix(spread, blend)
         self._gain = np.float32(10.0 ** (float(cfg.get("volume_db", 0.0)) / 20.0))
 
         self.position = float(np.clip(cfg.get("wavetable_position", 0.0), 0.0, 1.0))
@@ -177,6 +168,28 @@ class StreamingWavetableLayer:
             self._voice_tables.append(self._bandlimited_table(harmonic_limit))
         self._table_spectrum = None
 
+    def set_unison_mix(self, spread: float, blend: float) -> None:
+        self.unison_spread, self.unison_blend = spread, blend
+        positions = self._normalized_voice_positions
+        weights = 1.0 - (1.0 - blend) * np.abs(positions)
+        # Match the power of the legacy three-voice default.
+        energy = max(1e-8, float(np.sqrt(np.sum(weights ** 2))))
+        self.amplitudes = (weights * (self._base_amplitude * np.sqrt(3.0) / energy)).astype(np.float32)
+        angles = (0.5 + positions * (0.5 * spread)) * np.float32(np.pi / 2.0)
+        self._voice_left_gains = (self.amplitudes * np.cos(angles)).astype(np.float32)
+        self._voice_right_gains = (self.amplitudes * np.sin(angles)).astype(np.float32)
+
+    def set_live_pitch(self, root: float, detune: float) -> None:
+        if root == self.root and detune == self.detune:
+            return
+        self.root, self.detune = root, detune
+        self.freqs = (root * np.power(2.0, self._normalized_voice_positions * detune / 1200.0)).astype(np.float32)
+        for voice, frequency in enumerate(self.freqs):
+            limit = self._harmonic_limit(float(frequency))
+            if limit != self._voice_harmonic_limits[voice]:
+                self._voice_harmonic_limits[voice] = limit
+                self._voice_tables[voice] = self._bandlimited_table(limit)
+
     def _harmonic_limit(self, frequency: float) -> int:
         """Leave a Nyquist guard band for fast frame-position modulation."""
         highest_table_harmonic = max(1, self.frame_size // 2 - 1)
@@ -212,6 +225,8 @@ class StreamingWavetableLayer:
         spectrum = self._table_spectrum.copy()
         spectrum[:, harmonic_limit + 1:] = 0.0
         filtered = np.fft.irfft(spectrum, n=self.frame_size, axis=1).astype(np.float32)
+        if len(self._bandlimited_table_cache) >= 16:
+            del self._bandlimited_table_cache[next(iter(self._bandlimited_table_cache))]
         self._bandlimited_table_cache[harmonic_limit] = filtered
         return filtered
 
