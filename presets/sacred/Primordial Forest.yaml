@@ -1,0 +1,116 @@
+meta:
+  name: Primordial Forest
+  slug: primordial_forest
+  category: ritual
+  mood:
+  - organic
+  - natural
+  - earthy
+  - alive
+  description: 'An organic, nature-inspired drone. Heavy air pressure and gentle drift evoke a living forest canopy. Warm,
+    breathing, grounded.
+
+    '
+  author: Matteo Bassi
+  engine_version: MANTICE_V8
+  tags:
+  - nature
+  - atmospheric
+global:
+  duration_seconds: 60
+  sample_rate: 44100
+  bit_depth: 16-bit
+reverb:
+  enabled: true
+  space: cave
+  mix: 0.3
+  decay_trim: 0.9
+spatial:
+  depth: 1.5
+  wetness: 0.0
+  swarm_density: 0.5
+earth:
+  enabled: true
+  tectonic_frequency: 20
+  pressure: 0.2
+  movement: 0.015
+air:
+  enabled: true
+  intensity: 0.28
+  movement: 0.008
+  turbulence: 0.09
+layers:
+- name: Root Hum
+  enabled: true
+  synthesis:
+    root: 82
+    voices: 15
+    ratios:
+    - 1.0
+    - 2.0
+    - 3.0
+  fm:
+    ratios:
+    - 1.0
+    - 1.5
+    index: 0.06
+  dynamics:
+    amp_min: 0.0161
+    amp_max: 0.0704
+    drift: 0.018
+    volume_db: -0.9
+  spatial_motion:
+    quadrant: center
+    speed: 0.003
+    trajectory_x: drift
+    trajectory_y: none
+- name: Canopy Whisper
+  enabled: true
+  synthesis:
+    root: 330
+    voices: 12
+    ratios:
+    - 1.0
+    - 1.5
+    - 2.0
+  fm:
+    ratios:
+    - 1.0
+    index: 0.04
+  dynamics:
+    amp_min: 0.006
+    amp_max: 0.0302
+    drift: 0.02
+    volume_db: -6.9
+  spatial_motion:
+    quadrant: front_left
+    speed: 0.005
+    trajectory_x: pendulum
+    trajectory_y: none
+- name: Insect Texture
+  enabled: true
+  synthesis:
+    root: 2200
+    voices: 6
+    ratios:
+    - 1.0
+    - 1.17
+    - 1.83
+  fm:
+    ratios:
+    - 3.0
+    - 5.0
+    index: 0.2
+  dynamics:
+    amp_min: 0.002
+    amp_max: 0.0121
+    drift: 0.025
+    volume_db: -16.5
+  spatial_motion:
+    quadrant: rear_right
+    speed: 0.01
+    trajectory_x: orbit
+    trajectory_y: none
+notes:
+  goal: Nature/organic drone — wind, trees, insects rendered as synthesis.
+  listening_tip: The air pressure layer is dominant here. Speakers in a quiet room work best.

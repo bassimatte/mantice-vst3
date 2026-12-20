@@ -1,0 +1,115 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { convolver, exportStandard } from "./engine/static/browser-audio/standard-export.mjs";
+import { filters } from "./engine/static/browser-audio/export-filters.mjs";
+import { createCatalogEngine, encodePilotWav, saturate, wavHeader } from "./engine/static/browser-audio/simple-drone.mjs";
+
+const fixture = name => JSON.parse(readFileSync(new URL(
+  "./documentation/browser_audio_reference/" + name + ".json", import.meta.url), "utf8"));
+
+test("standard filters match the reference and the WAV header rejects RIFF overflow", () => {
+  const initial = fixture("glacial-pressure-initial-state");
+  for (const [key, values] of Object.entries(filters)) assert.deepEqual(values, initial[key]);
+  const max = Math.floor((0xffffffff - 36) / 4);
+  assert.equal(new DataView(wavHeader(max, 22050)).getUint32(40, true), max * 4);
+  assert.throws(() => wavHeader(max + 1, 22050), RangeError);
+});
+
+test("partitioned reverb matches direct convolution including partial blocks", () => {
+  const input = Float32Array.from({ length: 243 }, (_, i) => Math.sin(i * 0.21));
+  const ir = Float32Array.from({ length: 86 }, (_, i) => Math.cos(i * 0.17) / (i + 1));
+  const run = convolver(ir, 32);
+  for (let i = 0; i < input.length; i += 32) {
+    const output = run(input.subarray(i, i + 32));
+    for (let j = 0; j < output.length; j++) {
+      let expected = 0;
+      for (let k = 0; k < ir.length && k <= i + j; k++) expected += ir[k] * input[i + j - k];
+      assert.ok(Math.abs(output[j] - Math.fround(expected)) < 1e-12);
+    }
+  }
+});
+
+test("chunked saturation, loudness and peak processing match a contiguous stereo render", async () => {
+  const snapshot = fixture("simple-drone");
+  const preset = snapshot.synthesis_constructor.preset;
+  const state = {...fixture("simple-drone-initial-state"), catalog: true, curves: {}};
+  state.layers.forEach(layer => { layer.curves = {}; });
+  const frames = 2 * 65536 + 3;
+  preset.duration = frames / state.sampleRate;
+  preset.saturation = 0.35;
+  const result = await exportStandard({snapshot: structuredClone(snapshot), state: structuredClone(state),
+    balanced: true}, () => {});
+  const amount = preset.saturation;
+  preset.saturation = 0;
+  const engine = createCatalogEngine(snapshot, state, state.sampleRate);
+  const channels = [new Float32Array(frames), new Float32Array(frames)];
+  engine.render(...channels);
+  channels.forEach(channel => saturate(channel, amount, filters));
+  const reference = new Int16Array(encodePilotWav(channels, state), 44);
+  const actual = new Int16Array(await result.arrayBuffer(), 44);
+  assert.equal(actual.length, reference.length);
+  for (let i = 0; i < actual.length; i++) {
+    assert.ok(Math.abs(reference[i] - actual[i]) <= 1, 'PCM mismatch at sample ' + i);
+  }
+});
+
+import { distortion, globalEffects, phaser } from "./engine/static/browser-audio/effects.mjs";
+
+for (const rate of [22050, 44100, 48000]) {
+  test("stereo effects at " + rate + " Hz change audio without channel leakage", () => {
+    assert.equal(globalEffects({flanger:{wet:0}, shimmer:{wet:0}}, rate), null);
+    const processors = [
+      ...["soft", "hard"].map(distortion_type => distortion({distortion_type, distortion_drive:0.7}, rate)),
+      phaser({phaser_stages:12, phaser_wet:0.7, phaser_rate:2, phaser_center_hz:800,
+        phaser_depth:1, phaser_feedback:-0.95}, rate),
+      globalEffects({flanger:{rate:2, depth:1, feedback:0.8, wet:0.5}}, rate),
+      globalEffects({shimmer:{wet:1, pitch_semitones:12, feedback:0}}, rate),
+    ];
+    for (const [left, right] of processors) {
+      let difference = 0, power = 0, crossings = 0, previous = 0;
+      for (let i = 0; i < rate * 2; i++) {
+        const input = Math.sin(2 * Math.PI * 220 * i / rate);
+        const sample = left(input, i / rate);
+        assert.equal(right(0, i / rate), 0);
+        if (i >= rate) {
+          if (previous < 0 && sample >= 0) crossings++;
+          difference += (sample - input) ** 2;
+          power += sample ** 2;
+        }
+        previous = sample;
+      }
+      assert.ok(difference > 1 && power > 1 && Number.isFinite(power));
+      if (left === processors.at(-1)[0]) assert.ok(Math.abs(crossings - 440) < 6, crossings);
+    }
+  });
+}
+
+import { automation } from "./engine/static/browser-audio/catalog.mjs";
+import { curveAt } from "./engine/static/browser-audio/effects.mjs";
+
+test("walks are seeded, bounded and held beyond the preset duration", () => {
+  const walk = seed => automation({shimmer_wet:{
+    enabled:true, mode:"random_walk", center:0, depth:0.6, speed:"fast",
+  }}, seed, {shimmer_wet:[0,1]}).shimmer_wet;
+  const table = walk(42);
+  assert.deepEqual(table, walk(42));
+  assert.notDeepEqual(table, walk(41));
+  assert.ok(table.every(x => x >= 0 && x <= 1));
+  assert.ok(table.some(x => x > 0.1));
+  assert.equal(curveAt(table, 8000, 1000), table.at(-1));
+});
+
+test("partial breakpoints, legacy curves and filter rate aliases", () => {
+  const curves = automation({
+    volume_db:{enabled:true, breakpoints:[{t:0.2,value:-40}, {t:0.5,value:0}, {t:0.7,value:-20}]},
+    lfo_rate:{enabled:true, start:1, end:5, shape:"exp"},
+    width:{enabled:false},
+  }, 0);
+  assert.equal(curveAt(curves.volume_db, 0, 100), -40);
+  assert.ok(curveAt(curves.volume_db, 50, 100) > -0.1);
+  assert.equal(curveAt(curves.volume_db, 90, 100), -20);
+  assert.equal(curveAt(curves.filter_lfo_rate, 100, 100), 5);
+  assert.ok(curveAt(curves.filter_lfo_rate, 50, 100) < 3);
+  assert.equal(curves.width, undefined);
+});

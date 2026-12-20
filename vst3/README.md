@@ -1,0 +1,52 @@
+# MANTICE VST3
+
+MANTICE is a stereo drone instrument for Apple Silicon Macs running macOS 14 or later. This build bundles MANTICE's Python engine, the editor, and the sample and preset libraries. It runs without a Python installation or a separately launched server.
+
+## Install and play
+
+1. Unzip the release and copy `MANTICE.vst3` to `~/Library/Audio/Plug-Ins/VST3/`.
+2. Rescan plug-ins in the DAW. In Live, enable **Use VST3 Plug-In System Folders** or select a dedicated **VST3 Plug-In Custom Folder**. [Ableton's macOS plug-in guide](https://help.ableton.com/hc/en-us/articles/209068929-Using-AU-and-VST-plug-ins-on-macOS)
+3. Add **MANTICE** to an instrument track. Start the DAW transport or choose a playback mode in the plug-in header.
+
+| Playback | Behavior |
+|---|---|
+| Transport | Plays with the DAW transport. Starts the drone and its automation when playback begins. |
+| MIDI | A note starts and gates the drone. The most recent held note sets pitch and velocity. MIDI note 60 retains the preset pitch. During a journey, an incoming pitch applies to the next morphing voice. |
+| Free Run | Plays whenever the DAW is processing the track. |
+
+The editor's Play and Stop buttons control audition through the same DAW output. The host can automate **Plug-in Output**, **Playback**, and **Bypass**. Use MANTICE's Automation panel for synth, mix, and effect modulation. Preset durations set the time scale for those curves, which stay at their final value after the duration elapses. Journey rows have their own holds, morphs, and loop mode.
+
+DAW sessions store the patch, seed, automation curves, journey, output parameters, and any imported audio referenced by the patch or journey. The editor's Files menu handles MANTICE YAML import and export, plus audio exports in WAV, FLAC, OGG, and MP3. MANTICE's per-user sample library lives under `~/Library/Application Support/MANTICE VST3/Library`. The app uses the bundled community gallery. Freesound search and retrieval require network access and a `FREESOUND_API_KEY` in the host application's environment. Community presets with uncached Freesound sources use the bundled singing bowl until those sources are available in the sample library.
+
+MANTICE reports 4,096 samples of processing latency for host compensation. The bundle is ad-hoc signed for local testing. The release was built and verified on Apple Silicon macOS.
+
+## Build from source
+
+Use Xcode, CMake 3.25 or newer, Ninja, Git, and a relocatable CPython 3.12 from uv. The VST3 SDK is version `v3.8.0_build_66`.
+
+```sh
+git clone --branch v3.8.0_build_66 --recurse-submodules \
+  https://github.com/steinbergmedia/vst3sdk.git
+uv venv --python 3.12.16 --managed-python .vst3-venv
+uv pip install --python .vst3-venv/bin/python -r vst3/requirements.txt
+vst3/build.sh vst3sdk .vst3-venv/bin/python
+```
+
+With a full Xcode installation and Command Line Tools selected as the default developer directory, prepend `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` to the build command. The bundle is created under `vst3/build/VST3/Release/`.
+
+## Verification
+
+Run the SDK validator and the included test host using a temporary sample library. The test host loads the installed format directly and exercises its audio and editor entry points.
+
+```sh
+bundle="$PWD/vst3/build/VST3/Release/MANTICE.vst3"
+test_data=$(mktemp -d)
+MANTICE_VST3_DATA="$test_data" vst3/build/bin/Release/validator "$bundle"
+MANTICE_VST3_DATA="$test_data" vst3/build/mantice_smoke "$bundle"
+MANTICE_VST3_DATA="$test_data" vst3/build/mantice_smoke "$bundle" --editor
+.vst3-venv/bin/python -m unittest vst3.tests.test_worker
+```
+
+The VST3 callback uses a preallocated queue to communicate with a private DSP worker. The editor is a Cocoa WebKit view serving bundled MANTICE controls over an instance-local loopback endpoint. Audio export and preset generation use separate jobs so they can run independently of DAW playback.
+
+Based on MANTICE main at `e6d94e8`. Original MANTICE by Matteo Bassi. [Upstream source](https://github.com/bassimatte/mantice)

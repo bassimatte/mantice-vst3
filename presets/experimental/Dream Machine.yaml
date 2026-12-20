@@ -1,0 +1,169 @@
+meta:
+  name: Dream Machine
+  slug: dream_machine
+  category: experimental
+  mood:
+  - drifting
+  description: unstable evolving FM
+  author: null
+  engine_version: DRONE_V2
+  tags:
+  - bright
+  - minimal
+global:
+  duration_seconds: 60
+  sample_rate: 44100
+  bit_depth: 16-bit
+macro:
+  immersion: 0.7
+  density: 0.54
+  instability: null
+  brightness: null
+spatial:
+  depth: 1.4
+  wetness: 0.7
+  swarm_density: 0.54
+notes:
+  migrated_from: presets/Dream Machine.json
+  goal: unstable evolving FM
+  listening_tip: null
+layers:
+- name: Low Drone
+  enabled: true
+  synthesis:
+    root: 72
+    voices: 20
+    ratios:
+    - 3.0
+    - 4.0
+    - 0.5
+    - 2.0
+  fm:
+    ratios:
+    - 1.5
+    - 3.0
+    - 2.71
+    - 2.0
+    index: 0.57
+  dynamics:
+    amp_min: 0.0018
+    amp_max: 0.023
+    drift: 0.04
+    volume_db: -8.4
+  spatial_motion:
+    quadrant: front_left
+    speed: 0.015
+    trajectory_x: drift
+    trajectory_y: none
+  spread: 1.1
+  blend: 0.9
+- name: Mid Resonance
+  enabled: true
+  synthesis:
+    root: 222
+    voices: 20
+    ratios:
+    - 1.25
+    - 2.0
+    - 0.5
+    - 1.5
+  fm:
+    ratios:
+    - 3.0
+    - 2.0
+    - 2.71
+    - 1.0
+    index: 0.54
+  dynamics:
+    amp_min: 0.0033
+    amp_max: 0.0094
+    drift: 0.029
+    volume_db: -3.3
+  spatial_motion:
+    quadrant: front_right
+    speed: 0.038
+    trajectory_x: drift
+    trajectory_y: spiral
+  spread: 1.5
+  blend: 0.8
+- name: Core Tone
+  enabled: true
+  synthesis:
+    root: 216
+    voices: 20
+    ratios:
+    - 1.25
+    - 1.0
+    - 2.71
+  fm:
+    ratios:
+    - 3.0
+    - 1.0
+    index: 1.02
+  dynamics:
+    amp_min: 0.0049
+    amp_max: 0.0161
+    drift: 0.038
+    volume_db: 2.0
+  spatial_motion:
+    quadrant: rear_left
+    speed: 0.034
+    trajectory_x: drift
+    trajectory_y: depth
+  spread: 1.6
+  blend: 0.75
+- name: Amber Field
+  enabled: true
+  synthesis:
+    root: 264
+    voices: 20
+    ratios:
+    - 1.25
+    - 3.0
+    - 4.0
+    - 2.0
+  fm:
+    ratios:
+    - 1.0
+    - 2.71
+    - 1.5
+    index: 0.94
+  dynamics:
+    amp_min: 0.0035
+    amp_max: 0.0228
+    drift: 0.028
+    volume_db: -3.0
+  spatial_motion:
+    quadrant: rear_right
+    speed: 0.01
+    trajectory_x: drift
+    trajectory_y: none
+  spread: 1.4
+  blend: 0.8
+- name: Presence Layer
+  enabled: true
+  synthesis:
+    root: 330
+    voices: 20
+    ratios:
+    - 0.5
+    - 4.0
+    - 1.0
+    - 1.25
+  fm:
+    ratios:
+    - 2.71
+    - 2.0
+    index: 0.53
+  dynamics:
+    amp_min: 0.0048
+    amp_max: 0.025
+    drift: 0.019
+    volume_db: 0.7
+  spatial_motion:
+    quadrant: front_left
+    speed: 0.04
+    trajectory_x: drift
+    trajectory_y: none
+  spread: 1.5
+  blend: 0.8

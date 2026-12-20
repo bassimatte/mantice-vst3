@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.env
+venv/
+.venv/
+
+# Exports (generated audio files)
+exports/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+presets/generated/
+
+# Freesound runtime cache (ephemeral)
+samples/freesound_cache/*.ogg
+samples/freesound_cache/*.mp3
+samples/freesound_cache/*.wav
+samples/freesound_cache/*.flac
+samples/freesound_cache/manifest.json
+
+# User-imported wavetable WAVs (local runtime assets)
+samples/wavetables/*.wav
+samples/wavetables/**/*.wav
+
+/vst3/build/
+/.vst3-venv/

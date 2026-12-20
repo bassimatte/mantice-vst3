@@ -1,0 +1,7 @@
+numpy
+scipy
+soundfile
+PyYAML
+lameenc
+fastapi
+uvicorn[standard]

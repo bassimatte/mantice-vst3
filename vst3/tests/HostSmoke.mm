@@ -1,0 +1,284 @@
+#import <AppKit/AppKit.h>
+#import <WebKit/WebKit.h>
+
+#include "base/source/fstreamer.h"
+#include "pluginterfaces/gui/iplugview.h"
+#include "pluginterfaces/vst/ivstaudioprocessor.h"
+#include "pluginterfaces/vst/ivsteditcontroller.h"
+#include "pluginterfaces/vst/ivstprocesscontext.h"
+#include "public.sdk/source/common/memorystream.h"
+#include "public.sdk/source/vst/hosting/eventlist.h"
+#include "public.sdk/source/vst/hosting/hostclasses.h"
+#include "public.sdk/source/vst/hosting/module.h"
+#include "public.sdk/source/vst/hosting/parameterchanges.h"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <iostream>
+#include <stdexcept>
+#include <thread>
+#include <vector>
+
+using namespace Steinberg;
+using namespace Steinberg::Vst;
+using namespace std::chrono_literals;
+
+namespace {
+void require(bool condition, const char* message) {
+    if (!condition)
+        throw std::runtime_error(message);
+}
+
+struct Host {
+    explicit Host(const std::string& path) {
+        std::string error;
+        module = VST3::Hosting::Module::create(path, error);
+        if (!module)
+            throw std::runtime_error(error);
+        const auto& factory = module->getFactory();
+        const auto classes = factory.classInfos();
+        require(classes.size() == 1, "Expected one plug-in class");
+        component = factory.createInstance<IComponent>(classes.front().ID());
+        require(component && component->initialize(&application) == kResultOk, "Component failed to initialize");
+        require(component->queryInterface(IAudioProcessor::iid, reinterpret_cast<void**>(&processor)) == kResultOk,
+                "Audio processor unavailable");
+        require(component->queryInterface(IEditController::iid, reinterpret_cast<void**>(&controller)) == kResultOk,
+                "Editor controller unavailable");
+        require(component->getBusCount(kAudio, kInput) == 0 && component->getBusCount(kAudio, kOutput) == 1
+                && component->getBusCount(kEvent, kInput) == 1, "Incorrect audio or event busses");
+        require(controller->getParameterCount() == 3, "Incorrect number of plug-in parameters");
+        SpeakerArrangement format = SpeakerArr::kStereo;
+        require(processor->setBusArrangements(nullptr, 0, &format, 1) == kResultTrue, "Stereo bus rejected");
+    }
+
+    ~Host() {
+        end();
+        if (processor) processor->release();
+        if (controller) controller->release();
+        if (component) component->terminate();
+    }
+
+    void begin(int rate, int32 type, int32 mode) {
+        end();
+        ProcessSetup setup{mode, type, 768, static_cast<double>(rate)};
+        require(processor->setupProcessing(setup) == kResultOk, "Setup failed");
+        require(component->activateBus(kAudio, kOutput, 0, true) == kResultOk, "Bus activation failed");
+        require(component->setActive(true) == kResultOk, "Component activation failed");
+        require(processor->setProcessing(true) == kResultOk, "Could not start processing");
+        active = true;
+    }
+
+    void end() {
+        if (active) {
+            processor->setProcessing(false);
+            component->setActive(false);
+            active = false;
+        }
+    }
+
+    VST3::Hosting::Module::Ptr module;
+    HostApplication application;
+    IPtr<IComponent> component;
+    IAudioProcessor* processor{};
+    IEditController* controller{};
+    bool active{};
+};
+
+struct Capture {
+    std::vector<double> left, right;
+    double peak(std::size_t start, std::size_t end) const {
+        double result = 0;
+        for (auto i = start; i < end; ++i)
+            result = std::max({result, std::abs(left[i]), std::abs(right[i])});
+        return result;
+    }
+};
+
+template<typename Sample>
+Capture render(Host& host, int rate, std::size_t frames, int processMode,
+               bool transport, bool midi = false, bool bypass = false) {
+    constexpr bool single = std::is_same_v<Sample, float>;
+    const auto symbol = single ? kSample32 : kSample64;
+    host.begin(rate, symbol, processMode);
+    ProcessContext context{};
+    context.state = transport ? ProcessContext::kPlaying : 0;
+    context.sampleRate = rate;
+    Capture result;
+    EventList events(4);
+    ParameterChanges automation(3);
+    std::array<Sample, 768> l{}, r{};
+    Sample* buffers[]{l.data(), r.data()};
+    AudioBusBuffers output{};
+    output.numChannels = 2;
+    if constexpr (single)
+        output.channelBuffers32 = buffers;
+    else
+        output.channelBuffers64 = buffers;
+    ProcessData data;
+    data.processMode = processMode;
+    data.symbolicSampleSize = symbol;
+    data.numOutputs = 1;
+    data.outputs = &output;
+    data.processContext = &context;
+    data.inputEvents = &events;
+    data.inputParameterChanges = &automation;
+    constexpr int sizes[]{153, 64, 768, 39, 512, 217};
+    const auto start = std::chrono::steady_clock::now();
+    for (std::size_t i = 0, block = 0; i < frames; ++block) {
+        data.numSamples = std::min<int32>(sizes[block % std::size(sizes)], static_cast<int32>(frames - i));
+        context.projectTimeSamples = static_cast<TSamples>(i);
+        events.clear();
+        automation.clearQueue();
+        auto inBlock = [&](std::size_t offset) { return offset >= i && offset < i + data.numSamples; };
+        if (midi && inBlock(39)) {
+            Event note{};
+            note.type = Event::kNoteOnEvent;
+            note.sampleOffset = 39 - static_cast<int32>(i);
+            note.noteOn = {0, 60, 0.f, 1.f, 0, 4};
+            require(events.addEvent(note) == kResultOk, "Cannot queue note-on");
+        }
+        if (midi && inBlock(2501)) {
+            Event note{};
+            note.type = Event::kNoteOffEvent;
+            note.sampleOffset = 2501 - static_cast<int32>(i);
+            note.noteOff = {0, 60, 0.0f, 4, 0.0f};
+            require(events.addEvent(note) == kResultOk, "Cannot queue note-off");
+        }
+        if (bypass && inBlock(1903)) {
+            int32 index{};
+            const ParamID bypassId = 102;
+            automation.addParameterData(bypassId, index)->addPoint(1903 - static_cast<int32>(i), 1.0, index);
+        }
+        require(host.processor->process(data) == kResultOk, "Audio process failed");
+        for (int32 n = 0; n < data.numSamples; ++n) {
+            require(std::isfinite(l[n]) && std::isfinite(r[n]), "Non-finite audio output");
+            result.left.push_back(l[n]);
+            result.right.push_back(r[n]);
+        }
+        i += data.numSamples;
+        if (processMode == kRealtime)
+            std::this_thread::sleep_until(start + std::chrono::duration<double>(double(i) / rate));
+    }
+    host.end();
+    return result;
+}
+
+WKWebView* findWebView(NSView* parent) {
+    if ([parent isKindOfClass:WKWebView.class])
+        return (WKWebView*)parent;
+    for (NSView* child in parent.subviews) {
+        if (auto* view = findWebView(child))
+            return view;
+    }
+    return nil;
+}
+
+void tick() {
+    [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.025]];
+}
+
+id evaluate(WKWebView* web, NSString* expression) {
+    __block id result;
+    __block BOOL done = NO;
+    [web evaluateJavaScript:expression completionHandler:^(id value, NSError* error) {
+        result = value ?: (id)error;
+        done = YES;
+    }];
+    for (auto limit = std::chrono::steady_clock::now() + 2s; !done && std::chrono::steady_clock::now() < limit;)
+        tick();
+    return result;
+}
+
+void testEditor(Host& host) {
+    [NSApplication sharedApplication];
+    auto* window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1160, 760)
+                                              styleMask:NSWindowStyleMaskTitled
+                                                backing:NSBackingStoreBuffered defer:NO];
+    window.title = @"MANTICE editor smoke test";
+    auto view = owned(host.controller->createView(ViewType::kEditor));
+    require(view && view->isPlatformTypeSupported(kPlatformTypeNSView) == kResultTrue, "No Cocoa plug-in editor");
+    require(view->attached((__bridge void*)window.contentView, kPlatformTypeNSView) == kResultOk, "Editor attachment failed");
+    auto* web = findWebView(window.contentView);
+    require(web != nil, "No embedded WebKit editor");
+    bool ready = false;
+    NSString* description;
+    const auto timeout = std::chrono::steady_clock::now() + 20s;
+    while (!ready && std::chrono::steady_clock::now() < timeout) {
+        id state = evaluate(web, @"typeof currentParams === 'undefined' ? location.href : [currentParams?.name, document.querySelectorAll('.preset-item').length, document.getElementById('status')?.textContent]");
+        description = [state description];
+        if ([state isKindOfClass:NSArray.class] && [state[0] isEqual:@"Warm Pad"] && [state[1] intValue] >= 60)
+            ready = true;
+        tick();
+    }
+    if (!ready) {
+        if (description)
+            std::cerr << "Editor page state " << description.UTF8String << "\n";
+        throw std::runtime_error("MANTICE editor did not load library and default patch");
+    }
+    require([[evaluate(web, @"document.getElementById('vst3-mode').value='2'; document.getElementById('vst3-mode').dispatchEvent(new Event('change')); 'sent'") description] isEqualToString:@"sent"],
+            "Could not invoke editor control");
+    for (int i = 0; i < 50 && host.controller->getParamNormalized(101) != 1.0; ++i)
+        tick();
+    require(host.controller->getParamNormalized(101) == 1.0, "Editor did not update host playback parameter");
+    evaluate(web, @"currentParams.name='Smoke Test Patch'; window.manticeHostSync(); true");
+    for (int i = 0; i < 30; ++i)
+        tick();
+    MemoryStream stored;
+    require(host.component->getState(&stored) == kResultOk, "Editor failed to save project state");
+    require(std::string(stored.getData(), stored.getSize()).find("Smoke Test Patch") != std::string::npos,
+            "The state from the editor did not reach the component");
+    require(view->removed() == kResultOk, "Editor did not detach");
+    [window orderOut:nil];
+    std::cout << "Editor loaded the preset library and passed edits to the VST3 controller and project state\n";
+}
+}
+
+int main(int argc, char** argv) {
+    @autoreleasepool {
+        try {
+            require(argc >= 2, "Usage: mantice_smoke <MANTICE.vst3> [--editor]");
+            Host host(argv[1]);
+            if (argc > 2) {
+                testEditor(host);
+                return 0;
+            }
+            const auto delay = host.processor->getLatencySamples();
+            require(delay == 4096, "Unexpected latency");
+            constexpr auto frames = 22000;
+            const auto audio = render<float>(host, 48000, frames, kOffline, true);
+            require(audio.peak(0, delay) == 0 && audio.peak(delay, frames) > 0.02, "Missing or misaligned stereo audio");
+            require(audio.left != audio.right, "Stereo channels should differ");
+            const auto repeated = render<double>(host, 48000, frames, kOffline, true);
+            require(audio.left == repeated.left && audio.right == repeated.right, "Offline renders differed after reset");
+            const auto stopped = render<float>(host, 96000, frames, kOffline, false);
+            require(stopped.peak(0, frames) == 0, "Transport mode played while stopped");
+            host.controller->setParamNormalized(101, 0.5);
+            const auto midi = render<float>(host, 44100, frames, kOffline, false, true);
+            require(midi.peak(0, delay + 39) == 0 && midi.peak(delay + 39, delay + 2501) > 0.02
+                    && midi.peak(delay + 2501 + 540, frames) == 0, "MIDI note onset or release failed");
+            host.controller->setParamNormalized(101, 1.0);
+            const auto muted = render<float>(host, 96000, frames, kOffline, false, false, true);
+            require(muted.peak(delay, delay + 1903) > 0.02 && muted.peak(delay + 1903 + 1160, frames) == 0,
+                    "Bypass automation did not silence the output");
+            host.controller->setParamNormalized(102, 0.0);
+            const auto realtime = render<float>(host, 48000, 48000, kRealtime, false);
+            require(realtime.peak(12000, 48000) > 0.02, "Realtime free-run produced no audio");
+
+            MemoryStream state;
+            host.controller->setParamNormalized(100, 0.35);
+            require(host.component->getState(&state) == kResultOk, "State write failed");
+            state.seek(0, IBStream::kIBSeekSet, nullptr);
+            Host restored(argv[1]);
+            require(restored.component->setState(&state) == kResultOk, "State restore failed");
+            require(restored.controller->getParamNormalized(100) == 0.35
+                    && restored.controller->getParamNormalized(101) == 1.0, "Automation parameters were not restored");
+            std::cout << "VST3 audio, stereo, latency, transport, MIDI, bypass automation, realtime, and state passed\n";
+            return 0;
+        } catch (const std::exception& error) {
+            std::cerr << error.what() << "\n";
+            return 1;
+        }
+    }
+}

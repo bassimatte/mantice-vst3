@@ -1,0 +1,194 @@
+"""Integration tests for preset DSP, worker IPC, portable data, and editor calls."""
+from __future__ import annotations
+
+import io
+import json
+import os
+from pathlib import Path
+import struct
+import socket
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+from urllib.error import HTTPError, URLError
+from urllib.request import build_opener, HTTPCookieProcessor, Request
+
+import numpy as np
+import soundfile
+import yaml
+
+from vst3.worker import prepare_library
+
+
+class WorkerTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.scratch = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.scratch.cleanup)
+        environment = mock.patch.dict(os.environ, {"MANTICE_VST3_DATA": cls.scratch.name})
+        environment.start()
+        cls.addClassCleanup(environment.stop)
+        prepare_library()
+
+    def test_factory_library(self):
+        from vst3.program import Program, ROOT
+        from engine import web_server as web
+        from engine.preset_loader import load_preset
+        paths = sorted((ROOT / "presets").rglob("*.yaml"))
+        self.assertGreaterEqual(len(paths), 70)
+        for path in paths:
+            for rate in (44100, 48000, 96000):
+                with self.subTest(preset=path.name, rate=rate):
+                    program = Program()
+                    program.configure({"params": web._preset_to_ui_params(load_preset(path))})
+                    peak = 0.0
+                    for block in range(48):
+                        result = program.render(512, rate, 0, False)
+                        self.assertTrue(np.all(np.isfinite(result)))
+                        peak = max(peak, np.max(np.abs(result)))
+                        if block >= 7 and peak > 1e-5:
+                            break
+                    self.assertGreater(peak, 1e-5)
+
+    def test_community_library(self):
+        from vst3.program import Program, ROOT
+        from engine import web_server as web
+        paths = sorted((ROOT / "shared").glob("*.yaml"))
+        self.assertGreaterEqual(len(paths), 58)
+        for path in paths:
+            with self.subTest(preset=path.name):
+                data = yaml.safe_load(path.read_text())
+                from vst3.program import SAMPLES
+                with mock.patch.object(web, "_SAMPLES_DIR", SAMPLES):
+                    web._materialize_shared_wavetables(data)
+                program = Program()
+                program.configure({"params": web._preset_to_ui_params(data)})
+                result = np.concatenate([program.render(512, 48000, 0, False) for _ in range(8)])
+                self.assertGreater(np.max(np.abs(result)), 1e-5)
+
+    def test_embedded_assets_roundtrip(self):
+        from vst3.program import default_params, pack, Program, SAMPLES
+        patch = default_params()
+        sample = SAMPLES / "freesound_cache/fixture.wav"
+        table = SAMPLES / "wavetables/fixture.wav"
+        sample.parent.mkdir(exist_ok=True)
+        wave = np.sin(np.arange(4096, dtype=np.float64) * (2 * np.pi * 13 / 2048))
+        for path in (sample, table):
+            soundfile.write(path, wave, 48000, subtype="FLOAT")
+        patch["layers"] = [
+            {**patch["layers"][0], "type": "granular", "source": "freesound_cache/fixture.wav"},
+            {**patch["layers"][0], "type": "wavetable", "wavetable_source": "wavetables/fixture.wav"},
+        ]
+        dry = Program()
+        dry.configure({"params": patch})
+        expected = dry.render(512, 48000, 3, True)
+        bundle = pack({"params": patch, "seed": 42})
+        self.assertEqual(len(bundle["assets"]), 2)
+        sample.unlink()
+        table.unlink()
+        restored = Program()
+        restored.configure(bundle)
+        self.assertTrue(sample.exists() and table.exists())
+        self.assertTrue(np.array_equal(expected, restored.render(512, 48000, 3, True)))
+
+    def test_journey(self):
+        from vst3.program import default_params, Program
+        preset = default_params()
+        second = {**preset, "layers": [{**layer, "root": layer["root"] * 1.5} for layer in preset["layers"]]}
+        steps = [{"params": params, "hold_s": 0.06, "morph_s": 0.04} for params in (preset, second)]
+        program = Program()
+        program.configure({"params": preset, "journey": {"steps": steps, "loop": "none"}})
+        blocks = [program.render(512, 48000, 0, False) for _ in range(20)]
+        self.assertGreater(np.max(np.abs(blocks[6])), 0.01)
+        self.assertEqual(np.max(np.abs(blocks[-1])), 0)
+        program.configure({"params": preset, "journey": {"steps": steps, "loop": "loop"}})
+        blocks = [program.render(512, 48000, 0, False) for _ in range(34)]
+        self.assertGreater(np.max(np.abs(blocks[-1])), 0.01)
+
+    def test_editor_jobs(self):
+        from vst3.program import ROOT
+        with socket.socket() as test_socket:
+            try:
+                test_socket.bind(("127.0.0.1", 0))
+            except PermissionError:
+                self.skipTest("Loopback networking is unavailable in this sandbox")
+        command = [sys.executable, "-s", "-B", "-m", "vst3.worker"]
+        with subprocess.Popen(command, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as worker:
+            def receive():
+                size, = struct.unpack("<I", worker.stdout.read(4))
+                return bool(size & 0x80000000), worker.stdout.read(size & 0x7FFFFFFF)
+
+            def send(command, data=b""):
+                worker.stdin.write(struct.pack("<cI", command, len(data)) + data)
+                worker.stdin.flush()
+                return receive()
+
+            try:
+                self.assertEqual(receive(), (False, b""))
+                self.assertEqual(send(b"S", b"{}"), (False, b""))
+                failed, url = send(b"E")
+                self.assertFalse(failed, url)
+                origin = url.decode().split("/vst3/open/")[0]
+                opener = build_opener(HTTPCookieProcessor())
+                import time
+                for attempt in range(20):
+                    try:
+                        self.assertIn(b"MANTICE", opener.open(url.decode(), timeout=6).read())
+                        break
+                    except URLError:
+                        if attempt == 19:
+                            raise
+                        time.sleep(0.1)
+                with self.assertRaises(HTTPError) as no_cookie:
+                    build_opener().open(origin + "/vst3/current", timeout=6)
+                self.assertEqual(no_cookie.exception.code, 403)
+
+                def request(path, data=None, payload=None, headers=None):
+                    fields = {"Origin": origin}
+                    fields.update(headers or {})
+                    if data is not None:
+                        fields["Content-Type"] = "application/json"
+                        payload = json.dumps(data).encode()
+                    try:
+                        with opener.open(Request(origin + path, data=payload, headers=fields), timeout=30) as reply:
+                            return reply.read()
+                    except HTTPError as exc:
+                        self.fail(f"{path}: HTTP {exc.code}: {exc.read().decode(errors='replace')}")
+
+                params = json.loads(request("/vst3/current"))["params"]
+                presets = json.loads(request("/api/presets"))
+                self.assertGreaterEqual(len(presets), 128)
+                self.assertTrue(json.loads(request("/api/generate", {"mood": "massive", "seed": 9}))["ok"])
+                self.assertTrue(json.loads(request("/api/mutate", {"params": params, "amount": 0.25}))["ok"])
+                wav = io.BytesIO()
+                soundfile.write(wav, np.sin(np.arange(2048) * 0.07), 48000, format="WAV")
+                imported = json.loads(request("/api/wavetables/import", payload=wav.getvalue(),
+                                              headers={"Content-Type": "audio/wav", "X-Filename": "Fixture.wav"}))
+                self.assertTrue(imported["ok"], imported)
+                packed = json.loads(request("/vst3/pack", {"params": {
+                    **params, "layers": [{**params["layers"][0], "type": "wavetable", "wavetable_source": imported["source"]}]
+                }}))
+                self.assertIn(imported["source"], packed["assets"])
+                self.assertEqual(send(b"S", json.dumps(packed).encode()), (False, b""))
+                failed, raw = send(b"R", struct.pack("<IIiI", 512, 48000, 0, 1))
+                self.assertFalse(failed, raw)
+                self.assertEqual(len(raw), 4196)
+                self.assertGreater(np.max(np.abs(np.frombuffer(raw[:4096], "<f4"))), 0.01)
+                for fmt, signature in (("wav", b"RIFF"), ("flac", b"fLaC"), ("ogg", b"OggS"), ("mp3", b"\xff")):
+                    with self.subTest(format=fmt):
+                        rendered = request("/vst3/render", {"params": {**params, "duration": 1},
+                                                            "format": fmt, "hires": True})
+                        self.assertTrue(rendered.startswith(signature))
+                        if fmt != "mp3":
+                            info = soundfile.info(io.BytesIO(rendered))
+                            self.assertEqual(info.samplerate, 48000)
+                            self.assertEqual(info.frames, 48000)
+            finally:
+                worker.stdin.close()
+                worker.wait(timeout=10)
+
+
+if __name__ == "__main__":
+    unittest.main()
