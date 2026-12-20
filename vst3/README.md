@@ -20,7 +20,7 @@ DAW sessions store the patch, seed, automation curves, journey, output parameter
 
 ## Community presets
 
-Open **Files → Gallery** to browse the bundled library or the latest offline cache. **Refresh presets** reads the original public MANTICE catalog from GitHub and downloads new or changed presets and their available audio assets. The cache updates after a complete refresh and remains available when the connection fails. Sync does not send any edits or project data to GitHub. It also leaves patches in existing DAW projects as saved. When a preset references an unavailable external granular sample, it uses the bundled singing bowl; the gallery reports these substitutions after refresh.
+Open **Files → Gallery** to see the bundled library or the latest offline cache immediately. Each time you open it, MANTICE checks the original public catalog on GitHub in the background. Use **Refresh presets** to check manually. A refresh downloads new or changed presets and their available audio assets. The cache updates after a complete refresh and remains available when the connection fails. Sync does not send any edits or project data to GitHub. It also leaves patches in existing DAW projects as saved. When a preset references an unavailable external granular sample, it uses the bundled singing bowl; the gallery reports these substitutions after refresh.
 
 MANTICE reports 4,096 samples of processing latency for host compensation. The bundle is ad-hoc signed for local testing. The release was built and verified on Apple Silicon macOS.
 

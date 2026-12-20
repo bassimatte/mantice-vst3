@@ -281,25 +281,67 @@ void testEditor(Host& host, bool refreshCommunity) {
         " && document.getElementById('visualizer-card').hidden"),
             "Project recall did not restore the hidden visualizer");
     evaluate(web, @"currentParams.name='Smoke Test Patch'; window.manticeHostSync(); true");
-    for (int i = 0; i < 30; ++i)
-        tick();
-    MemoryStream stored;
-    require(host.component->getState(&stored) == kResultOk, "Editor failed to save project state");
-    require(std::string(stored.getData(), stored.getSize()).find("Smoke Test Patch") != std::string::npos,
-            "The state from the editor did not reach the component");
+    bool patchStored = false;
+    for (auto limit = std::chrono::steady_clock::now() + 5s; !patchStored && std::chrono::steady_clock::now() < limit;) {
+        MemoryStream stored;
+        require(host.component->getState(&stored) == kResultOk, "Editor failed to save project state");
+        patchStored = std::string(stored.getData(), stored.getSize()).find("Smoke Test Patch") != std::string::npos;
+        if (!patchStored)
+            tick();
+    }
+    require(patchStored, "The state from the editor did not reach the component");
     require(waitForEditor(web, @"['connection-overlay','btn-share','btn-render-files','btn-support-settings','btn-problem',"
         "'btn-first-guide','btn-deep-guide'].every(id=>!document.getElementById(id)?.getClientRects().length)"),
             "Website-only controls are visible inside the plug-in");
+    evaluate(web, @"window.galleryRefreshCount = 0;"
+        "const nativeFetch = window.fetch.bind(window);"
+        "window.fetch = (url, options) => {"
+        "  if (url !== '/vst3/community/refresh') return nativeFetch(url, options);"
+        "  window.galleryRefreshCount++;"
+        "  return window.testLiveGallery ? nativeFetch(url, options)"
+        "    : new Promise(resolve => { window.completeGalleryRefresh = resolve; });"
+        "};");
+    if (refreshCommunity)
+        evaluate(web, @"window.testLiveGallery = true");
     evaluate(web, @"document.getElementById('btn-gallery').click()");
-    require(waitForEditor(web, @"document.querySelectorAll('.gallery-card').length >= 58"
+    require(waitForEditor(web, @"window.galleryRefreshCount === 1 && document.querySelectorAll('.gallery-card').length >= 58"
         " && !document.querySelector('[data-gallery-plays]')"
         " && document.getElementById('vst3-refresh-community').getBoundingClientRect().width > 0"),
-            "The offline community gallery or refresh button did not load");
-    if (refreshCommunity) {
-        evaluate(web, @"document.getElementById('vst3-refresh-community').click()");
+            "The offline gallery did not render and start an automatic refresh on open");
+
+    if (!refreshCommunity) {
+        evaluate(web, @"document.getElementById('gallery-close').click(); document.getElementById('btn-gallery').click()");
+        require(waitForEditor(web, @"window.galleryRefreshCount === 1 && document.getElementById('vst3-refresh-community').disabled"),
+                "Reopening did not reuse the pending check");
+        evaluate(web, @"window.completeGalleryRefresh(new Response(JSON.stringify("
+            "{ok:false,error:'Offline test'}), {status:503,headers:{'Content-Type':'application/json'}}))");
+        require(waitForEditor(web, @"document.getElementById('vst3-community-status').textContent === 'Offline test'"
+            " && !document.getElementById('vst3-refresh-community').disabled"
+            " && document.querySelectorAll('.gallery-card').length >= 58"),
+                "An offline refresh erased the local catalog or disabled retries");
+    } else {
         require(waitForEditor(web, @"document.getElementById('vst3-community-status').textContent.includes('Cached offline')"
-            " && !document.getElementById('vst3-refresh-community').disabled && currentParams.name === 'Smoke Test Patch'"),
-                "Public community refresh failed or changed the current patch");
+            " && !document.getElementById('vst3-refresh-community').disabled"),
+                "Opening the Gallery did not synchronize the public catalog");
+    }
+
+    evaluate(web, @"document.getElementById('vst3-refresh-community').click()");
+    require(waitForEditor(web, @"window.galleryRefreshCount === 2"), "The manual refresh button did not check again");
+    if (!refreshCommunity) {
+        evaluate(web, @"fetch('/api/gallery').then(r=>r.json()).then(catalog=>{"
+            "  catalog.synced_at = '2026-01-01T12:00:00Z';"
+            "  window.completeGalleryRefresh(new Response(JSON.stringify(catalog),"
+            "    {headers:{'Content-Type':'application/json'}}));"
+            "});");
+    }
+    require(waitForEditor(web, @"document.getElementById('vst3-community-status').textContent.includes('Cached offline')"
+        " && !document.getElementById('vst3-refresh-community').disabled && currentParams.name === 'Smoke Test Patch'"),
+            "Manual refresh failed or changed the current patch");
+    evaluate(web, @"document.getElementById('gallery-close').click(); document.getElementById('btn-gallery').click()");
+    require(waitForEditor(web, @"window.galleryRefreshCount === 3"), "Opening the Gallery again did not start a fresh check");
+    if (!refreshCommunity) {
+        evaluate(web, @"window.completeGalleryRefresh(new Response(JSON.stringify("
+            "{ok:false,error:'Offline test'}), {status:503,headers:{'Content-Type':'application/json'}}))");
     }
     require(view->removed() == kResultOk, "Editor did not detach");
     [window orderOut:nil];

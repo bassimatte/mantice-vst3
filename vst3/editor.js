@@ -3,8 +3,7 @@
   const post = message => window.webkit.messageHandlers.mantice.postMessage(message);
   const modes = ['Transport', 'MIDI', 'Free Run'];
   let restoring = true;
-  let galleryRequest = 0;
-  let refreshing = false;
+  let galleryUpdate;
   let audition = false;
   let blockedUntil = 0;
   let playingRequest = 0;
@@ -189,48 +188,57 @@
     downloadAudio(await response.blob(), (currentParams.name || 'MANTICE') + '.yaml');
   };
 
-  window.manticeHostGallery = async (refresh = false) => {
-    if (refreshing) return;
-    const token = ++galleryRequest;
-    const button = $('vst3-refresh-community');
-    const info = $('vst3-community-status');
-    if (refresh) {
-      refreshing = true;
-      button.disabled = true;
-      info.textContent = 'Refreshing public presets…';
+  function showCommunityCatalog(result) {
+    if (!result?.ok || !Array.isArray(result.presets)) {
+      throw Error(result?.error || 'Community presets unavailable.');
     }
-    try {
-      const result = await api(refresh ? '/vst3/community/refresh' : '/api/gallery', refresh ? {method: 'POST'} : {});
-      if (token !== galleryRequest) return;
-      if (!result.ok || !Array.isArray(result.presets)) throw Error(result.error || 'Community presets unavailable.');
+
+    if (!galleryLoaded || JSON.stringify(galleryPresets) !== JSON.stringify(result.presets)) {
+      const selectedId = selectedGalleryPreset?.id;
       galleryPresets = result.presets;
       galleryLoaded = true;
-      if (refresh) closeGalleryDetail();
       const others = allPresets.filter(preset => preset.source !== 'community');
       allPresets = others.concat(galleryPresets.map(({id, name}) => ({id, name, category: 'community', source: 'community'})));
       buildTagFilter();
       renderPresetList();
       filterGallery();
-      const synced = result.synced_at ? new Date(result.synced_at).toLocaleString() : '';
-      const fallback = result.fallbacks ? ' · Some presets use the bundled singing bowl for unavailable samples.' : '';
-      info.textContent = (synced ? 'Cached offline · Refreshed ' + synced : 'Bundled offline library') + fallback;
-    } catch (error) {
-      if (token !== galleryRequest) return;
-      info.textContent = error.message;
-      if (!galleryLoaded && refresh) {
-        const cached = await api('/api/gallery');
-        if (cached.ok && token === galleryRequest) {
-          galleryPresets = cached.presets;
-          galleryLoaded = true;
-          filterGallery();
-        }
-      }
-    } finally {
-      if (refresh) {
-        refreshing = false;
-        button.disabled = false;
+      if (selectedId) {
+        const preset = galleryPresets.find(item => item.id === selectedId);
+        if (preset) openGalleryDetail(preset, document.querySelector(`.gallery-card[data-id="${CSS.escape(selectedId)}"]`));
+        else closeGalleryDetail();
       }
     }
+
+    const synced = result.synced_at ? new Date(result.synced_at).toLocaleString() : '';
+    const fallback = result.fallbacks ? ' · Some presets use the bundled singing bowl for unavailable samples.' : '';
+    $('vst3-community-status').textContent = (synced ? 'Cached offline · Refreshed ' + synced : 'Bundled offline library') + fallback;
+  }
+
+  window.manticeHostGallery = (manual = false) => {
+    if (galleryUpdate) return galleryUpdate;
+    const button = $('vst3-refresh-community');
+    const info = $('vst3-community-status');
+    button.disabled = true;
+
+    galleryUpdate = (async () => {
+      try {
+        // Paint the local catalog before opening a network request. Reopening
+        // during a pending check uses the same in-flight refresh.
+        if (!manual || !galleryLoaded) {
+          const cached = await api('/api/gallery');
+          if (cached?.ok) showCommunityCatalog(cached);
+        }
+        info.textContent = manual ? 'Refreshing public presets…' : 'Checking for preset updates…';
+        showCommunityCatalog(await api('/vst3/community/refresh', {method: 'POST'}));
+      } catch (error) {
+        info.textContent = error.message;
+        if (!galleryLoaded) $('gallery-grid').textContent = 'Community presets unavailable.';
+      } finally {
+        galleryUpdate = null;
+        button.disabled = false;
+      }
+    })();
+    return galleryUpdate;
   };
 
   window.manticeHostSampleImport = (selector, layer) => {
