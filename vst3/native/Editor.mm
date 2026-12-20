@@ -17,6 +17,7 @@ using namespace Steinberg;
 @property(nonatomic, strong) NSTimer* timer;
 @property(nonatomic, strong) NSURL* endpoint;
 @property(nonatomic) uint64_t revision;
+@property(nonatomic) uint64_t sentScopeEnd;
 @property(nonatomic) BOOL pageReady;
 - (void)tick:(NSTimer*)timer;
 @end
@@ -56,14 +57,30 @@ using namespace Steinberg;
     for (auto& level : bridge.meters)
         [meters addObject:@(audible || bridge.peak.load(std::memory_order_relaxed) > 0
             ? level.load(std::memory_order_relaxed) : -60.0f)];
+    const bool visualizerVisible = bridge.visualizerVisible.load(std::memory_order_relaxed);
     const auto scopeEnd = bridge.scopeEnd.load(std::memory_order_acquire);
-    NSMutableArray* wave = [NSMutableArray arrayWithCapacity:Mantice::scopeSize];
-    if (scopeEnd >= Mantice::scopeSize) {
-        for (auto i = scopeEnd - Mantice::scopeSize; i < scopeEnd; ++i)
-            [wave addObject:@(bridge.scope[i % Mantice::scopeSize].load(std::memory_order_relaxed))];
+    NSString* audio = @"";
+    if (visualizerVisible && scopeEnd >= Mantice::scopeSize && scopeEnd != self.sentScopeEnd) {
+        const auto first = scopeEnd - Mantice::scopeSize;
+        std::array<float, 2 * Mantice::scopeSize> snapshot;
+        for (unsigned i = 0; i < Mantice::scopeSize; ++i) {
+            const auto slot = 2 * ((first + i) % Mantice::scopeCapacity);
+            snapshot[2 * i] = bridge.scope[slot].load(std::memory_order_relaxed);
+            snapshot[2 * i + 1] = bridge.scope[slot + 1].load(std::memory_order_relaxed);
+        }
+        // The extra ring capacity lets the audio thread keep writing while the
+        // editor reads. Skip a snapshot if the writer lapped it or reset.
+        const auto current = bridge.scopeEnd.load(std::memory_order_acquire);
+        if (current >= scopeEnd && current - first < Mantice::scopeCapacity) {
+            NSData* samples = [NSData dataWithBytes:snapshot.data() length:sizeof(snapshot)];
+            audio = [samples base64EncodedStringWithOptions:0];
+        }
     }
+    self.sentScopeEnd = visualizerVisible ? scopeEnd : 0;
     NSDictionary* info = @{
-        @"wave": wave,
+        @"visualizer": @(visualizerVisible),
+        @"scopeAudio": audio,
+        @"scopeRate": @(bridge.scopeRate.load(std::memory_order_relaxed)),
         @"gain": @(plugin->parameter(Mantice::gainId)),
         @"mode": @(plugin->parameter(Mantice::modeId)),
         @"bypass": @(plugin->parameter(Mantice::bypassId)),
@@ -111,6 +128,10 @@ using namespace Steinberg;
         NSNumber* enabled = body[@"enabled"];
         if ([enabled isKindOfClass:NSNumber.class])
             plugin->bridge.audition.store(enabled.boolValue, std::memory_order_release);
+    } else if ([action isEqualToString:@"visualizer"]) {
+        NSNumber* visible = body[@"visible"];
+        if ([visible isKindOfClass:NSNumber.class])
+            plugin->bridge.visualizerVisible.store(visible.boolValue, std::memory_order_relaxed);
     } else if ([action isEqualToString:@"restart"]) {
         plugin->restartAudition();
     } else if ([action isEqualToString:@"parameter"]) {
@@ -124,6 +145,7 @@ using namespace Steinberg;
 
 - (void)webView:(WKWebView*)web didFinishNavigation:(WKNavigation*)navigation {
     self.pageReady = YES;
+    self.sentScopeEnd = 0;
     self.status.hidden = YES;
     web.hidden = NO;
 }
@@ -237,8 +259,10 @@ public:
         WKWebViewConfiguration* config = [WKWebViewConfiguration new];
         config.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
         config.defaultWebpagePreferences.allowsContentJavaScript = YES;
+        NSString* flags = [NSString stringWithFormat:@"window.manticeVST3 = true; window.manticeVisualizerVisible = %@;",
+            plugin->bridge.visualizerVisible.load(std::memory_order_relaxed) ? @"true" : @"false"];
         [config.userContentController addUserScript:[[WKUserScript alloc]
-            initWithSource:@"window.manticeVST3 = true;" injectionTime:WKUserScriptInjectionTimeAtDocumentStart
+            initWithSource:flags injectionTime:WKUserScriptInjectionTimeAtDocumentStart
             forMainFrameOnly:YES]];
         delegate = [ManticeEditorDelegate new];
         delegate.plugin = plugin;
@@ -252,8 +276,9 @@ public:
         web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
         web.hidden = YES;
         [container addSubview:web];
+        plugin->bridge.editorOpen.store(true, std::memory_order_relaxed);
         plugin->bridge.openEditor();
-        delegate.timer = [NSTimer timerWithTimeInterval:0.12 target:delegate selector:@selector(tick:)
+        delegate.timer = [NSTimer timerWithTimeInterval:(1.0 / 15.0) target:delegate selector:@selector(tick:)
                                              userInfo:nil repeats:YES];
         [[NSRunLoop mainRunLoop] addTimer:delegate.timer forMode:NSRunLoopCommonModes];
         return kResultOk;
@@ -286,6 +311,7 @@ private:
     void close() {
         if (!delegate)
             return;
+        plugin->bridge.editorOpen.store(false, std::memory_order_relaxed);
         [delegate.timer invalidate];
         delegate.timer = nil;
         delegate.plugin = nullptr;

@@ -191,6 +191,17 @@ id evaluate(WKWebView* web, NSString* expression) {
     return result;
 }
 
+bool waitForEditor(WKWebView* web, NSString* expression) {
+    const auto deadline = std::chrono::steady_clock::now() + 5s;
+    while (std::chrono::steady_clock::now() < deadline) {
+        id result = evaluate(web, expression);
+        if ([result isKindOfClass:NSNumber.class] && [result boolValue])
+            return true;
+        tick();
+    }
+    return false;
+}
+
 void testEditor(Host& host) {
     [NSApplication sharedApplication];
     auto* window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1160, 760)
@@ -222,6 +233,53 @@ void testEditor(Host& host) {
     for (int i = 0; i < 50 && host.controller->getParamNormalized(101) != 1.0; ++i)
         tick();
     require(host.controller->getParamNormalized(101) == 1.0, "Editor did not update host playback parameter");
+    // Check pixels from DSP output in the actual WebKit editor, including the
+    // narrow layout where the 1.0.0 spectrum element was display:none.
+    [window setContentSize:NSMakeSize(700, 760)];
+    ViewRect narrow{0, 0, 700, 760};
+    require(view->onSize(&narrow) == kResultOk, "The editor did not resize");
+    for (int i = 0; i < 6; ++i)
+        tick();
+    evaluate(web, @"window.scopeTest = {}; const originalHostStatus = window.manticeHostStatus;"
+        "window.manticeHostStatus = info => {"
+        "if (info.scopeAudio) window.scopeTest.audio = [info.scopeAudio.length,info.scopeRate,info.peak];"
+        "try { originalHostStatus(info); } catch (error) { window.scopeTest.error = error.message; throw error; } };");
+    const auto preview = render<float>(host, 48000, 36000, kRealtime, false);
+    require(preview.peak(16000, 36000) > 0.02, "The visualizer test track produced no audio");
+    const auto painted = waitForEditor(web, @"['aurora-canvas','spectrum-canvas'].every(id => {"
+        "const c=document.getElementById(id);"
+        "if (!c?.clientWidth || !c?.clientHeight) return false;"
+        "const pixels=c.getContext('2d').getImageData(0,0,c.width,Math.floor(c.height*0.9)).data;"
+        "return pixels.some((channel,i) => i%4===3 && channel>80);"
+        "})");
+    if (!painted) {
+        id diagnostics = evaluate(web, @"JSON.stringify([window.scopeTest, document.getElementById('status').textContent,"
+            "['aurora-canvas','spectrum-canvas'].map(id=>{const c=document.getElementById(id);"
+            "return [c.clientWidth,c.clientHeight,c.width,c.height,getComputedStyle(c).display];})])");
+        if ([diagnostics isKindOfClass:NSString.class])
+            std::cerr << [(NSString*)diagnostics UTF8String] << "\n";
+    }
+    require(painted, "Live output failed to paint both visualizers at the minimum editor width");
+
+    require(waitForEditor(web, @"document.getElementById('vst3-show-visualizer')?.checked === true"),
+            "The Settings visualizer toggle is not initialized");
+    evaluate(web, @"document.getElementById('btn-settings').click(); document.getElementById('vst3-show-visualizer').click()");
+    require(waitForEditor(web, @"document.getElementById('visualizer-card')?.getBoundingClientRect().height === 0"),
+            "The visualizer card still takes up space after hiding");
+    for (int i = 0; i < 6; ++i)
+        tick();
+    MemoryStream visualizerState;
+    require(host.component->getState(&visualizerState) == kResultOk, "Could not save visualizer preference");
+    evaluate(web, @"document.getElementById('vst3-show-visualizer').click()");
+    require(waitForEditor(web, @"document.getElementById('visualizer-card')?.getBoundingClientRect().height > 0"),
+            "The visualizer could not be shown again");
+    evaluate(web, @"window.visualizerRecallTesting = true");
+    visualizerState.seek(0, IBStream::kIBSeekSet, nullptr);
+    require(host.component->setState(&visualizerState) == kResultOk, "Could not restore visualizer preference");
+    require(waitForEditor(web, @"!window.visualizerRecallTesting && currentParams?.name === 'Warm Pad'"
+        " && document.getElementById('vst3-show-visualizer')?.checked === false"
+        " && document.getElementById('visualizer-card').hidden"),
+            "Project recall did not restore the hidden visualizer");
     evaluate(web, @"currentParams.name='Smoke Test Patch'; window.manticeHostSync(); true");
     for (int i = 0; i < 30; ++i)
         tick();
@@ -231,7 +289,7 @@ void testEditor(Host& host) {
             "The state from the editor did not reach the component");
     require(view->removed() == kResultOk, "Editor did not detach");
     [window orderOut:nil];
-    std::cout << "Editor loaded the preset library and passed edits to the VST3 controller and project state\n";
+    std::cout << "Editor painted both live visualizers, restored visibility, and passed patch edits to project state\n";
 }
 }
 
@@ -275,6 +333,15 @@ int main(int argc, char** argv) {
             require(restored.controller->getParamNormalized(100) == 0.35
                     && restored.controller->getParamNormalized(101) == 1.0, "Automation parameters were not restored");
             std::cout << "VST3 audio, stereo, latency, transport, MIDI, bypass automation, realtime, and state passed\n";
+            MemoryStream legacy;
+            IBStreamer writer(&legacy, kLittleEndian);
+            require(writer.writeInt32u(1) && writer.writeDouble(0.65) && writer.writeDouble(0.5)
+                    && writer.writeDouble(0) && writer.writeInt32u(2) && writer.writeRaw("{}", 2) == 2,
+                    "Could not create a v1 project state fixture");
+            legacy.seek(0, IBStream::kIBSeekSet, nullptr);
+            require(restored.component->setState(&legacy) == kResultOk
+                    && restored.controller->getParamNormalized(100) == 0.65
+                    && restored.controller->getParamNormalized(101) == 0.5, "Version 1 project state is unreadable");
             return 0;
         } catch (const std::exception& error) {
             std::cerr << error.what() << "\n";

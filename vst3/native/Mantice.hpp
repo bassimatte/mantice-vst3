@@ -56,7 +56,7 @@ private:
     uint64_t noteStamp{};
     std::atomic<double> gain{0.75}, mode{0.0}, bypass{0.0};
     std::atomic<bool> restartRequested{true};
-    uint64_t clock{}, generation{};
+    uint64_t clock{}, generation{}, scopePosition{};
     std::array<float, latency> envelopeDelay{};
     std::array<bool, latency / quantum + 1> requested{};
     Audio output{};

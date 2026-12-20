@@ -17,7 +17,7 @@ using namespace Steinberg::Vst;
 
 namespace Mantice {
 static const FUID uid(0x600FAB18, 0x7B554F05, 0xA40F3EDF, 0x2F5872CE);
-static constexpr uint32_t stateVersion = 1;
+static constexpr uint32_t stateVersion = 2;
 
 FUnknown* Plugin::create(void*) {
     return static_cast<IAudioProcessor*>(new Plugin);
@@ -141,6 +141,7 @@ tresult PLUGIN_API Plugin::getState(IBStream* stream) {
         || !writer.writeDouble(parameter(gainId))
         || !writer.writeDouble(parameter(modeId))
         || !writer.writeDouble(parameter(bypassId))
+        || !writer.writeInt8u(bridge.visualizerVisible.load(std::memory_order_relaxed))
         || !writer.writeInt32u(static_cast<uint32>(program.size()))
         || writer.writeRaw(program.data(), static_cast<TSize>(program.size())) != static_cast<TSize>(program.size()))
         return kResultFalse;
@@ -153,9 +154,11 @@ tresult PLUGIN_API Plugin::setState(IBStream* stream) {
     IBStreamer reader(stream, kLittleEndian);
     uint32 version{}, size{};
     double outputLevel{}, playback{}, muted{};
-    if (!reader.readInt32u(version) || version != stateVersion
+    uint8 visualizerVisible = 1;
+    if (!reader.readInt32u(version) || (version != 1 && version != stateVersion)
         || !reader.readDouble(outputLevel) || !reader.readDouble(playback) || !reader.readDouble(muted)
         || !std::isfinite(outputLevel) || !std::isfinite(playback) || !std::isfinite(muted)
+        || (version >= 2 && !reader.readInt8u(visualizerVisible))
         || !reader.readInt32u(size) || size < 2 || size > stateLimit)
         return kResultFalse;
     std::string program(size, '\0');
@@ -165,6 +168,7 @@ tresult PLUGIN_API Plugin::setState(IBStream* stream) {
     setParamNormalized(modeId, std::clamp(playback, 0.0, 1.0));
     setParamNormalized(bypassId, std::clamp(muted, 0.0, 1.0));
     bridge.audition.store(false, std::memory_order_relaxed);
+    bridge.visualizerVisible.store(visualizerVisible != 0, std::memory_order_relaxed);
     bridge.setProgram(std::move(program), true);
     restartRequested.store(true, std::memory_order_release);
     return kResultOk;
@@ -207,6 +211,7 @@ void Plugin::reset() noexcept {
     noteStamp = 0;
     envelope = recoveryGain = 0;
     smoothedGain = static_cast<float>(std::pow(10.0, (parameter(gainId) * 48.0 - 36.0) / 20.0));
+    scopePosition = 0;
     bridge.scopeEnd.store(0, std::memory_order_release);
     wasWanted = blockActive = blockRestart = hasOutput = false;
     blockTranspose = 0;
@@ -258,6 +263,10 @@ tresult Plugin::render(ProcessData& data) noexcept {
     const bool audition = !offline && bridge.audition.load(std::memory_order_acquire);
     const int32 count = std::max<int32>(data.numSamples, 0);
     const uint32_t rate = static_cast<uint32_t>(std::llround(processSetup.sampleRate));
+    const bool captureScope = !offline && bridge.editorOpen.load(std::memory_order_relaxed)
+        && bridge.visualizerVisible.load(std::memory_order_relaxed);
+    if (!captureScope)
+        scopePosition = 0;
     const auto fade = 1.f / std::max(1.f, static_cast<float>(rate) * 0.012f);
     const auto smooth = 1.f - std::exp(-1.f / (static_cast<float>(rate) * 0.004f));
     Sample* left = nullptr;
@@ -356,8 +365,11 @@ tresult Plugin::render(ProcessData& data) noexcept {
         if (right)
             right[i] = static_cast<Sample>(r);
         blockPeak = std::max({blockPeak, std::abs(l), std::abs(r)});
-        if (clock % 16 == 15)
-            bridge.scope[(clock / 16) % scopeSize].store((l + r) * 0.5f, std::memory_order_relaxed);
+        if (captureScope) {
+            const auto slot = 2 * (scopePosition++ % scopeCapacity);
+            bridge.scope[slot].store(l, std::memory_order_relaxed);
+            bridge.scope[slot + 1].store(r, std::memory_order_relaxed);
+        }
 
         if (frame == quantum - 1) {
             const auto time = clock - frame;
@@ -383,7 +395,8 @@ tresult Plugin::render(ProcessData& data) noexcept {
     if (data.numOutputs && data.outputs)
         data.outputs[0].silenceFlags = blockPeak > 0 ? 0 : 3;
     bridge.peak.store(blockPeak, std::memory_order_relaxed);
-    bridge.scopeEnd.store(clock / 16, std::memory_order_release);
+    bridge.scopeRate.store(rate, std::memory_order_relaxed);
+    bridge.scopeEnd.store(scopePosition, std::memory_order_release);
     return kResultOk;
 }
 
@@ -397,5 +410,5 @@ tresult PLUGIN_API Plugin::process(ProcessData& data) {
 BEGIN_FACTORY_DEF("Matteo Bassi", "https://github.com/bassimatte/mantice", "")
 DEF_CLASS2(INLINE_UID_FROM_FUID(Mantice::uid), PClassInfo::kManyInstances,
            kVstAudioEffectClass, "MANTICE", 0, "Instrument|Synth",
-           "1.0.0", kVstVersionString, Mantice::Plugin::create)
+           "1.0.1", kVstVersionString, Mantice::Plugin::create)
 END_FACTORY

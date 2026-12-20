@@ -737,6 +737,8 @@ main {
 
 /* Visualizer */
 .visualizer-container { position: relative; display: flex; gap: 4px; min-width: 0; }
+#visualizer-card[hidden], #vst3-visualizer-setting[hidden] { display: none; }
+.mantice-vst3 .visualizer-container canvas { width: 0; }
 #aurora-canvas {
   flex: 1;
   min-width: 0;
@@ -1019,6 +1021,13 @@ main {
   }
   #spectrum-canvas {
     display: none;
+  }
+  .mantice-vst3 #aurora-canvas,
+  .mantice-vst3 #spectrum-canvas {
+    display: block;
+    flex: none;
+    width: 100%;
+    height: 100px;
   }
 
   /* Cards */
@@ -2236,6 +2245,10 @@ button:disabled {
         <span class="settings-label">Theme</span>
         <button class="zoom-btn" id="btn-theme-header" title="Toggle dark/light mode">◑</button>
       </div>
+      <div class="settings-row" id="vst3-visualizer-setting" hidden>
+        <label class="settings-label" for="vst3-show-visualizer">Show visualizer</label>
+        <input type="checkbox" id="vst3-show-visualizer" aria-controls="visualizer-card" checked>
+      </div>
       <div class="settings-divider"></div>
       <div class="settings-row">
         <button class="settings-info-btn" id="btn-docs-settings">ⓘ Info &amp; Docs</button>
@@ -3041,7 +3054,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
 
 <main>
   <!-- Visualizer -->
-  <div class="card">
+  <div class="card" id="visualizer-card">
     <h2>Visualizer</h2>
     <div class="visualizer-container">
       <canvas id="aurora-canvas"></canvas>
@@ -6790,7 +6803,7 @@ function getLayerFrequencies() {
   return currentParams.layers
     .filter(l => !l.muted)
     .map((l, i) => ({
-      freq: l.base_freq || l.frequency || 100,
+      freq: l.root || l.base_freq || l.frequency || 100,
       color: AURORA_COLORS[i % AURORA_COLORS.length],
       name: l.name || `Layer ${i + 1}`
     }))
@@ -6879,26 +6892,27 @@ function drawOneRibbon(ctx, W, H, baseY, amp, color, bandIdx, numBands, speed, f
   ctx.restore();
 }
 
-function drawAurora() {
-  if (!spectrumAnalyser) return;
+function sizeVisualizerCanvas(canvas) {
+  const scale = window.devicePixelRatio || 1;
+  const width = Math.round(canvas.clientWidth * scale);
+  const height = Math.round(canvas.clientHeight * scale);
+  if (!width || !height) return false;
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  return true;
+}
+
+function paintAurora(freqData, sr, fftSize, elapsed = 1 / 60) {
   const canvas = $('aurora-canvas');
-  if (!canvas) return;
+  if (!canvas || !sizeVisualizerCanvas(canvas)) return;
   const ctx = canvas.getContext('2d');
-  const dpr = window.devicePixelRatio || 1;
-  canvas.width = canvas.offsetWidth * dpr;
-  canvas.height = canvas.offsetHeight * dpr;
   const W = canvas.width;
   const H = canvas.height;
-
-  const bufLen = spectrumAnalyser.frequencyBinCount;
-  const freqData = new Uint8Array(bufLen);
-  spectrumAnalyser.getByteFrequencyData(freqData);
-
-  const sr = spectrumAnalyser.context ? spectrumAnalyser.context.sampleRate : 44100;
-  const fftSize = spectrumAnalyser.fftSize || 2048;
-
+  const bufLen = freqData.length;
   ctx.clearRect(0, 0, W, H);
-  auroraTime += 0.008;
+  auroraTime += elapsed * 0.48;
 
   const layers = getLayerFrequencies();
   const numLayers = layers.length;
@@ -6923,7 +6937,13 @@ function drawAurora() {
       drawOneRibbon(ctx, W, H, baseY, amp, layer.color, idx, numLayers, speed, freq);
     }
   }
+}
 
+function drawAurora() {
+  if (!spectrumAnalyser) return;
+  const data = new Uint8Array(spectrumAnalyser.frequencyBinCount);
+  spectrumAnalyser.getByteFrequencyData(data);
+  paintAurora(data, spectrumAnalyser.context.sampleRate, spectrumAnalyser.fftSize);
   auroraAnimId = requestAnimationFrame(drawAurora);
 }
 
@@ -6996,20 +7016,13 @@ function startSpectrum(audioCtx) {
   return spectrumAnalyser;
 }
 
-function drawSpectrum() {
-  if (!spectrumAnalyser) return;
+function paintSpectrum(dataArray, sr) {
   const canvas = $('spectrum-canvas');
+  if (!canvas || !sizeVisualizerCanvas(canvas)) return;
   const ctx = canvas.getContext('2d');
-  canvas.width = canvas.offsetWidth * 2;
-  canvas.height = canvas.offsetHeight * 2;
   const W = canvas.width;
   const H = canvas.height;
-
-  const bufLen = spectrumAnalyser.frequencyBinCount;
-  const dataArray = new Uint8Array(bufLen);
-  spectrumAnalyser.getByteFrequencyData(dataArray);
-
-  const sr = spectrumAnalyser.context ? spectrumAnalyser.context.sampleRate : 44100;
+  const bufLen = dataArray.length;
   const minFreq = 20;
   const maxFreq = sr / 2;
   const logMin = Math.log10(minFreq);
@@ -7052,7 +7065,13 @@ function drawSpectrum() {
     const label = f >= 1000 ? `${f/1000}k` : `${f}`;
     ctx.fillText(label, xPos, H - 4);
   }
+}
 
+function drawSpectrum() {
+  if (!spectrumAnalyser) return;
+  const data = new Uint8Array(spectrumAnalyser.frequencyBinCount);
+  spectrumAnalyser.getByteFrequencyData(data);
+  paintSpectrum(data, spectrumAnalyser.context.sampleRate);
   spectrumAnimId = requestAnimationFrame(drawSpectrum);
 }
 

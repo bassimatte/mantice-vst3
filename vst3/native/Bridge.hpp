@@ -13,7 +13,8 @@ namespace Mantice {
 constexpr unsigned quantum = 512;
 constexpr unsigned latency = 4096;
 constexpr unsigned layerLimit = 24;
-constexpr unsigned scopeSize = 256;
+constexpr unsigned scopeSize = 4096;
+constexpr unsigned scopeCapacity = 4 * scopeSize;
 constexpr std::size_t stateLimit = 48 * 1024 * 1024;
 
 struct Request {
@@ -82,7 +83,10 @@ public:
     std::atomic<bool> online{};
     std::atomic<bool> audition{};
     std::atomic<float> peak{};
-    std::array<std::atomic<float>, scopeSize> scope{};
+    std::atomic<bool> visualizerVisible{true};
+    std::atomic<bool> editorOpen{};
+    std::atomic<uint32_t> scopeRate{};
+    std::array<std::atomic<float>, 2 * scopeCapacity> scope{};
     std::atomic<uint64_t> scopeEnd{};
     std::array<std::atomic<float>, layerLimit> meters{};
     std::atomic<int> journeyIndex{-1};

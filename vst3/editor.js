@@ -14,6 +14,14 @@
   let committedPack;
   let showMode;
   let lastError = '';
+  let lastScopeFrame = 0;
+  let spectrumFFT;
+  let windowedLeft;
+  let windowedRight;
+  let imaginary;
+  let leftPower;
+  let hann;
+  let bins;
 
   function status(text) {
     setStatus(text);
@@ -243,7 +251,30 @@
     post({action: 'parameter', id, value});
   }
 
+  function setVisualizerVisible(visible) {
+    $('visualizer-card').hidden = !visible;
+    $('vst3-show-visualizer').checked = visible;
+    if (!visible) {
+      lastScopeFrame = 0;
+      bins?.fill(0);
+      stopAurora();
+      const spectrum = $('spectrum-canvas');
+      spectrum.getContext('2d').clearRect(0, 0, spectrum.width, spectrum.height);
+    }
+  }
+
   window.manticeHostControls = () => {
+    document.documentElement.classList.add('mantice-vst3');
+    $('vst3-visualizer-setting').hidden = false;
+    const showVisualizer = $('vst3-show-visualizer');
+    setVisualizerVisible(window.manticeVisualizerVisible !== false);
+    showVisualizer.onchange = () => {
+      setVisualizerVisible(showVisualizer.checked);
+      post({action: 'visualizer', visible: showVisualizer.checked});
+    };
+    import('/browser-audio/wavetable-pilot.mjs').then(({fft}) => { spectrumFFT = fft; })
+      .catch(() => status('Could not load the spectrum visualizer'));
+
     document.querySelectorAll('.monitor-volume').forEach(control => {
       control.title = 'VST3 output trim';
     });
@@ -281,32 +312,63 @@
     });
   };
 
-  function drawScope(samples) {
-    const canvas = $('spectrum-canvas');
-    if (!canvas) return;
-    const context = canvas.getContext('2d');
-    const scale = window.devicePixelRatio || 1;
-    const width = Math.round(canvas.clientWidth * scale);
-    const height = Math.round(canvas.clientHeight * scale);
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
+  function updateVisualizer(info) {
+    const checkbox = $('vst3-show-visualizer');
+    if (checkbox.checked !== info.visualizer) setVisualizerVisible(info.visualizer);
+    if (!info.visualizer || !spectrumFFT) return;
+
+    const now = performance.now();
+    if (!info.scopeAudio) {
+      if (lastScopeFrame && now - lastScopeFrame > 350) {
+        bins.fill(0);
+        paintSpectrum(bins, info.scopeRate);
+        stopAurora();
+        lastScopeFrame = 0;
+      }
+      return;
     }
-    context.clearRect(0, 0, width, height);
-    if (!samples?.length) return;
-    context.strokeStyle = getComputedStyle(canvas).getPropertyValue('--accent').trim() || '#d8a457';
-    context.lineWidth = scale;
-    context.beginPath();
-    samples.forEach((value, i) => {
-      const x = i * width / (samples.length - 1);
-      const y = height * (0.5 - Math.max(-1, Math.min(1, value * 2)) * 0.43);
-      if (i) context.lineTo(x, y); else context.moveTo(x, y);
-    });
-    context.stroke();
+
+    const bytes = Uint8Array.from(atob(info.scopeAudio), character => character.charCodeAt(0));
+    const stereo = new Float32Array(bytes.buffer);
+    const frames = stereo.length / 2;
+    if (!hann || hann.length !== frames) {
+      hann = Float32Array.from({length: frames}, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / frames));
+      windowedLeft = new Float32Array(frames);
+      windowedRight = new Float32Array(frames);
+      imaginary = new Float32Array(frames);
+      bins = new Uint8Array(frames / 2);
+      leftPower = new Float32Array(bins.length);
+    }
+    for (let i = 0; i < frames; i++) {
+      windowedLeft[i] = stereo[2 * i] * hann[i];
+      windowedRight[i] = stereo[2 * i + 1] * hann[i];
+    }
+
+    imaginary.fill(0);
+    spectrumFFT(windowedLeft, imaginary);
+    // Keep channel power separate so wide or out-of-phase stereo still registers.
+    for (let i = 0; i < bins.length; i++) leftPower[i] = windowedLeft[i] ** 2 + imaginary[i] ** 2;
+    imaginary.fill(0);
+    spectrumFFT(windowedRight, imaginary);
+    for (let i = 0; i < bins.length; i++) {
+      const power = (leftPower[i] + windowedRight[i] ** 2 + imaginary[i] ** 2) / 2;
+      const decibels = 20 * Math.log10(Math.max(1e-8, Math.sqrt(power) * 4 / frames));
+      const level = Math.max(0, Math.min(255, (decibels + 96) * 255 / 72));
+      bins[i] = Math.max(level, bins[i] * 0.8);
+    }
+
+    paintSpectrum(bins, info.scopeRate);
+    if (bins.some(level => level > 0)) {
+      const elapsed = lastScopeFrame ? Math.min(0.1, (now - lastScopeFrame) / 1000) : 1 / 15;
+      paintAurora(bins, info.scopeRate, frames, elapsed);
+    } else {
+      stopAurora();
+    }
+    lastScopeFrame = now;
   }
 
   window.manticeHostStatus = info => {
-    drawScope(info.wave);
+    updateVisualizer(info);
     if (performance.now() > blockedUntil) {
       if (showMode) showMode.value = String(Math.round(info.mode * 2));
       const decibels = Math.round(info.gain * 48 - 36);
