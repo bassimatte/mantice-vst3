@@ -14,7 +14,7 @@ MANTICE is a stereo drone instrument for Apple Silicon Macs running macOS 14 or 
 | MIDI | A note starts and gates the drone. The most recent held note sets pitch and velocity. MIDI note 60 retains the preset pitch. During a journey, an incoming pitch applies to the next morphing voice. |
 | Free Run | Plays whenever the DAW is processing the track. |
 
-The editor's Play and Stop buttons control audition through the same DAW output. Toggle **Settings → Show visualizer** to reclaim the space used by the Aurora and spectrum. MANTICE remembers the setting with the DAW project. **Settings → Automation duration** sets the time scale for MANTICE's own automation curves, which stay at their final value after the duration elapses. Journey rows have their own holds, morphs, and loop mode.
+The editor's Play and Stop buttons control audition through the same DAW output. Toggle **Settings → Show visualizer** to hide or show the Aurora. MANTICE remembers the setting with the DAW project. **Settings → Automation duration** sets the time scale for MANTICE's own automation curves, which stay at their final value after the duration elapses. Journey rows have their own holds, morphs, and loop mode.
 
 Essentials includes the four Drone Studies and the **Night Crossing** Morphing Journey. The Studio Play view offers a preset-specific control when the patch has an eligible parameter. The plug-in uses MANTICE’s native Python DSP for all playback and DAW renders.
 

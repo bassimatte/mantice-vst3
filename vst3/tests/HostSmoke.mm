@@ -312,8 +312,9 @@ void testEditor(Host& host, bool refreshCommunity) {
     for (int i = 0; i < 50 && host.controller->getParamNormalized(101) != 1.0; ++i)
         tick();
     require(host.controller->getParamNormalized(101) == 1.0, "Editor did not update host playback parameter");
-    // Check pixels from DSP output in the actual WebKit editor, including the
-    // narrow layout where the 1.0.0 spectrum element was display:none.
+    require(waitForEditor(web, @"!document.getElementById('spectrum-canvas')?.getClientRects().length"),
+            "The spectrum analyzer is visible in the VST3 editor");
+    // Check that the Aurora paints live DSP output at the minimum editor width.
     [window setContentSize:NSMakeSize(700, 760)];
     ViewRect narrow{0, 0, 700, 760};
     require(view->onSize(&narrow) == kResultOk, "The editor did not resize");
@@ -325,20 +326,24 @@ void testEditor(Host& host, bool refreshCommunity) {
         "try { originalHostStatus(info); } catch (error) { window.scopeTest.error = error.message; throw error; } };");
     const auto preview = render<float>(host, 48000, 36000, kRealtime, false);
     require(preview.peak(16000, 36000) > 0.02, "The visualizer test track produced no audio");
-    const auto painted = waitForEditor(web, @"['aurora-canvas','spectrum-canvas'].every(id => {"
-        "const c=document.getElementById(id);"
+    require(waitForEditor(web, @"!document.getElementById('spectrum-canvas')?.getClientRects().length"),
+            "The spectrum analyzer is visible at the minimum editor width");
+    const auto painted = waitForEditor(web, @"(() => {"
+        "const c=document.getElementById('aurora-canvas');"
         "if (!c?.clientWidth || !c?.clientHeight) return false;"
         "const pixels=c.getContext('2d').getImageData(0,0,c.width,Math.floor(c.height*0.9)).data;"
         "return pixels.some((channel,i) => i%4===3 && channel>80);"
-        "})");
+        "})()");
     if (!painted) {
-        id diagnostics = evaluate(web, @"JSON.stringify([window.scopeTest, document.getElementById('status').textContent,"
-            "['aurora-canvas','spectrum-canvas'].map(id=>{const c=document.getElementById(id);"
-            "return [c.clientWidth,c.clientHeight,c.width,c.height,getComputedStyle(c).display];})])");
+        id diagnostics = evaluate(web, @"(() => {"
+            "const c=document.getElementById('aurora-canvas');"
+            "return JSON.stringify([window.scopeTest, document.getElementById('status').textContent,"
+            "c.clientWidth,c.clientHeight,c.width,c.height,getComputedStyle(c).display]);"
+            "})()");
         if ([diagnostics isKindOfClass:NSString.class])
             std::cerr << [(NSString*)diagnostics UTF8String] << "\n";
     }
-    require(painted, "Live output failed to paint both visualizers at the minimum editor width");
+    require(painted, "Live output failed to paint the Aurora at the minimum editor width");
 
     require(waitForEditor(web, @"document.getElementById('vst3-show-visualizer')?.checked === true"),
             "The Settings visualizer toggle is not initialized");

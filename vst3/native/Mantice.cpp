@@ -531,5 +531,5 @@ tresult PLUGIN_API Plugin::process(ProcessData& data) {
 BEGIN_FACTORY_DEF("Matteo Bassi", "https://github.com/bassimatte/mantice", "")
 DEF_CLASS2(INLINE_UID_FROM_FUID(Mantice::uid), PClassInfo::kManyInstances,
            kVstAudioEffectClass, "MANTICE", 0, "Instrument|Synth",
-           "1.3.0", kVstVersionString, Mantice::Plugin::create)
+           "1.3.1", kVstVersionString, Mantice::Plugin::create)
 END_FACTORY

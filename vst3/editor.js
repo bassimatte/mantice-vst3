@@ -17,7 +17,7 @@
   let showMode;
   let lastError = '';
   let lastScopeFrame = 0;
-  let spectrumFFT;
+  let scopeFFT;
   let windowedLeft;
   let windowedRight;
   let imaginary;
@@ -391,8 +391,6 @@
       lastScopeFrame = 0;
       bins?.fill(0);
       stopAurora();
-      const spectrum = $('spectrum-canvas');
-      spectrum.getContext('2d').clearRect(0, 0, spectrum.width, spectrum.height);
     }
   }
 
@@ -406,8 +404,8 @@
       setVisualizerVisible(showVisualizer.checked);
       post({action: 'visualizer', visible: showVisualizer.checked});
     };
-    import('/browser-audio/wavetable-pilot.mjs').then(({fft}) => { spectrumFFT = fft; })
-      .catch(() => status('Could not load the spectrum visualizer'));
+    import('/browser-audio/wavetable-pilot.mjs').then(({fft}) => { scopeFFT = fft; })
+      .catch(() => status('Could not load the Aurora visualizer'));
 
     document.querySelectorAll('.monitor-volume').forEach(control => {
       control.title = 'VST3 output trim';
@@ -453,13 +451,12 @@
   function updateVisualizer(info) {
     const checkbox = $('vst3-show-visualizer');
     if (checkbox.checked !== info.visualizer) setVisualizerVisible(info.visualizer);
-    if (!info.visualizer || !spectrumFFT) return;
+    if (!info.visualizer || !scopeFFT) return;
 
     const now = performance.now();
     if (!info.scopeAudio) {
       if (lastScopeFrame && now - lastScopeFrame > 350) {
         bins.fill(0);
-        paintSpectrum(bins, info.scopeRate);
         stopAurora();
         lastScopeFrame = 0;
       }
@@ -483,11 +480,11 @@
     }
 
     imaginary.fill(0);
-    spectrumFFT(windowedLeft, imaginary);
+    scopeFFT(windowedLeft, imaginary);
     // Keep channel power separate so wide or out-of-phase stereo still registers.
     for (let i = 0; i < bins.length; i++) leftPower[i] = windowedLeft[i] ** 2 + imaginary[i] ** 2;
     imaginary.fill(0);
-    spectrumFFT(windowedRight, imaginary);
+    scopeFFT(windowedRight, imaginary);
     for (let i = 0; i < bins.length; i++) {
       const power = (leftPower[i] + windowedRight[i] ** 2 + imaginary[i] ** 2) / 2;
       const decibels = 20 * Math.log10(Math.max(1e-8, Math.sqrt(power) * 4 / frames));
@@ -495,7 +492,6 @@
       bins[i] = Math.max(level, bins[i] * 0.8);
     }
 
-    paintSpectrum(bins, info.scopeRate);
     if (bins.some(level => level > 0)) {
       const elapsed = lastScopeFrame ? Math.min(0.1, (now - lastScopeFrame) / 1000) : 1 / 15;
       paintAurora(bins, info.scopeRate, frames, elapsed);

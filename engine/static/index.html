@@ -906,8 +906,7 @@ main {
 
 .visualizer-container { position: relative; display: flex; gap: 4px; min-width: 0; }
 #play-visualizer[hidden], #vst3-visualizer-setting[hidden] { display: none; }
-.mantice-vst3 .visualizer-container canvas { width: 0; }
-.mantice-vst3 #spectrum-canvas { display: block; }
+.mantice-vst3 #aurora-canvas { width: 0; }
 .mantice-vst3 #vst3-mode {
   display: inline-block;
   align-self: stretch;
@@ -1172,8 +1171,7 @@ main {
   #spectrum-canvas {
     display: none;
   }
-  .mantice-vst3 #aurora-canvas,
-  .mantice-vst3 #spectrum-canvas {
+  .mantice-vst3 #aurora-canvas {
     display: block;
     flex: none;
     width: 100%;
@@ -3294,7 +3292,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
     <h2>Visualizer</h2>
     <div class="visualizer-container">
       <canvas id="aurora-canvas" aria-label="Live audio visualization"></canvas>
-      <canvas id="spectrum-canvas"></canvas>
+      <canvas id="spectrum-canvas" data-web-only></canvas>
     </div>
   </div>
 

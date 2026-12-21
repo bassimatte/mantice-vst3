@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "14.0" CACHE STRING "Minimum macOS version")
-project(Mantice VERSION 1.3.0 LANGUAGES CXX OBJCXX)
+project(Mantice VERSION 1.3.1 LANGUAGES CXX OBJCXX)
 
 if(NOT APPLE)
     message(FATAL_ERROR "The MANTICE VST3 editor and runtime package currently target macOS.")
