@@ -15,7 +15,7 @@ class FirstGuideTests(unittest.TestCase):
         self.assertIn("mantice_first_breath_complete_v1", self.static_html)
         self.assertIn('id="btn-first-guide"', self.static_html)
         self.assertIn("window.location.hash.includes('shared=')", self.static_html)
-        self.assertIn("if (!firstGuideWasCompleted() && !isSharedLink)", self.static_html)
+        self.assertIn("if (!firstGuideWasCompleted() && !isSharedLink && !openTidalGlass)", self.static_html)
 
     def test_deep_dive_is_optional_and_covers_advanced_workflow(self):
         self.assertIn('id="btn-deep-guide"', self.static_html)
@@ -62,7 +62,7 @@ class FirstGuideTests(unittest.TestCase):
         self.assertIn("firstGuideIndex++", self.static_html)
         self.assertNotIn("firstGuideIndex === 5) closeFirstGuide(true)", self.static_html)
         self.assertIn("completeGuideOnAction: true", self.static_html)
-        self.assertIn("Settings → Deep Dive guide", self.static_html)
+        self.assertIn("Deep Dive guides under Settings → Help", self.static_html)
 
     def test_spotlight_is_outside_body_zoom_and_tracks_scroll(self):
         self.assertIn("document.documentElement.appendChild($('first-guide'))", self.static_html)
@@ -98,10 +98,10 @@ class FirstGuideTests(unittest.TestCase):
         self.assertIn("24-bit PCM for WAV and FLAC", self.static_html)
 
     def test_local_web_hires_render_is_not_duration_limited(self):
-        self.assertIn("const IS_LOCAL_WEB_INTERFACE = !MANTICE_API_BASE", self.static_html)
+        self.assertIn("const IS_LOCAL_WEB_INTERFACE = !pagesBuild && !MANTICE_API_BASE", self.static_html)
         self.assertNotIn("hires && duration > 30", self.static_html)
         self.assertIn("$('duration').removeAttribute('max')", self.static_html)
-        self.assertIn("if (IS_LOCAL_WEB_INTERFACE) {\n    $('files-dropdown').classList.remove('open');\n    doRender();", self.static_html)
+        self.assertIn("if (IS_LOCAL_WEB_INTERFACE) {\n    setHeaderPanel('files-dropdown', false);\n    doRender();", self.static_html)
 
 
 if __name__ == "__main__":

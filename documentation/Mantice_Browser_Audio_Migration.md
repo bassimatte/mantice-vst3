@@ -703,3 +703,117 @@ Chromium retained the report on HTTP 503 and cleared it only after successful re
 Deployment result — Railway d6de10dd succeeded on mantice-dev at 2832e9c. Chromium loaded that release and clicked Settings → Report a Problem. Intercepted delivery showed confirmation. The preceding live receipt checks used the candidate HTML against 63d6375. Next review the development reports before considering any production change.
 
 Main promotion — user requested a commit and push. Verify the two Sentry commits against live main 0b2d041, preserve the dev-only guard and fast-forward main with the deployment record. Production data collection remains a separate activation step.
+
+### Glacial Pressure Play mode prototype
+
+Plan to add a standalone browser performance page under the existing audio route and link it from Settings. Reuse the catalog worklet for Glacial Pressure, with three independent touch voices, Drift for beating and Space for the voices' stereo tails. Verify real browser playback and controls locally before sharing the prototype.
+
+The prototype reuses Glacial Pressure's AudioWorklet for the bed and adds momentary D2, A2 and D3 voices. Horizontal gestures bend pitch, vertical gestures open the filter, Drift adjusts detune, and Space adjusts the cathedral reverb send for the pads. Chromium verified Settings navigation, non-silent bed output, simultaneous mouse and keyboard notes, touch cancellation, macro inputs, Stop and restart, and a 390 px layout. The frontend mirrors match. Next, audition the balance and release tails on speakers or headphones with the private preview.
+
+### Sound quality listening baseline
+
+Plan to render Glacial Pressure (41002) and Breathing Cathedral (41005) through the current browser export engine. Record 30-second dry, drive-only, wet-only and stock mixes at 48 kHz, with the wet tail after the source stops. Measure the same active window for each clip and apply static gain. Check 22,050 Hz stock exports separately. Keep generated audio in the ignored exports directory and provide an in-browser listening page.
+
+Rendered the 48 kHz variants using the current dev browser exporter and catalog settings. The wet-only return uses the exporter's prepared Cathedral impulse and convolution, with 8 seconds of silence after its 30-second source. Dry and drive-only keep the preset's filter and synthesis settings while bypassing chorus, phaser, flanger, shimmer and reverb. Next apply one constant gain per clip, verify formats and loudness, then test in-browser playback and the ZIP download.
+
+Baseline complete on local dev at 25368bf. All ten stereo WAVs measured −23.00 to −23.01 LUFS over the first 30 seconds. Highest true peak was −2.33 dBTP on Breathing Cathedral's wet-only return. Chromium played every clip and kept the playhead position when switching within a preset. Verified the ZIP integrity and the HTTP links. The listening page, ZIP, browser configuration snapshots and per-clip manifest are available under the preview route /browser-audio/exports/sound-quality-baseline/. Next audition Dry versus Drive only and Wet only versus Full mix before selecting a DSP candidate.
+
+### Step 2 — Master drive A/B
+
+Plan to compare the editable browser engine's native-rate master saturation against Mantice's existing 4× resampling and saturation routine at the same point in the signal chain. Use the same fixed-seed 48 kHz input, EQ and compressor in both versions, with reverb bypassed. Render both preset drive settings and one high-drive stress pair. Measure a separate tone for foldback, match pair loudness, and verify seeking between versions in the preview.
+
+Completed the offline A/B on local dev at 25368bf. A uses the unmodified editable browser engine at 48 kHz. A diagnostic replay proved sample-for-sample equality with A before replacing only the master saturation stage with the existing 4× routine for B. Reverb and modulation effects stayed bypassed as in Step 1's drive-only configuration. The three pairs use the original 25% and 35% settings and a separate Glacial Pressure pair at 100%. They match within 0.01 LUFS, with a highest true peak of −6.79 dBTP. In a separate 6.7 kHz synthetic tone test at 100% saturation, the 1.1 kHz foldback component fell from −27.3 to −83.1 dBc relative to the fundamental. This measures the test tone only. Chromium played all six clips and preserved position when switching. The preview route is /browser-audio/exports/drive-comparison/ and contains the ZIP, snapshots and measurements. Next audition the three pairs and test streaming CPU and audio continuity if the candidate is worth integrating.
+
+### Live 4× master drive trial
+
+The listener preferred B at high drive. Plan to add an isolated AudioWorklet preview with the same saturation curve and Mantice's 4× FIR resampling kernel. Use a causal streaming filter and align A for switching. The offline render's forward/backward filter requires future samples, so this is a live candidate. Run a dense preset at the browser-selected rate, record continuity and sample checks, and keep the regular playback and export choices as they are.
+
+Live trial available on local dev at /browser-audio/live-drive-trial.html. Chromium opened AudioContext without a rate override and selected 44,100 Hz. Reese Protocol ran about 12 seconds on A, 45.06 seconds on B, and two seconds with six A/B switches. The worklet measured zero timeline gaps, silent blocks, or non-finite samples. During the B interval the coarse clock flagged 16 render blocks over budget out of 15,525, with a maximum observed 55 ms. This test did not capture sound-card output, so those spikes leave physical crackle and underrun checks open. Glacial Pressure also started and stopped, all eight existing Node DSP tests passed, and the isolated tone showed about 54 dB lower foldback at 44,100 Hz and 55 dB at 48,000 Hz. Next audition the live candidate on the listener's output device and investigate render timing spikes before considering a default change.
+
+### Dev default for 4× live master drive
+
+The listener heard no crackles or dropouts on Reese Protocol and approved B as the dev default. Plan to advertise the choice from the dev backend, pass it through normal single-preset playback and gallery audition, and apply the streaming filter at the existing master saturation stage. Use the fixed B path so it doesn't calculate A in parallel. Keep zero-drive presets on their existing render path and preserve the calibrated seed for driven reference presets. Verify a fresh dev and main configuration plus the regular UI before publishing anything.
+
+Dev and main backend checks passed through the normal Play button for Reese Protocol, Glacial Pressure, and Simple Drone at Chromium's 44,100 Hz. Worklet options selected B only for dev. Glacial Pressure and Simple Drone retained seeds 41002 and 41001. All eight DSP tests passed. Railway identifies mantice-dev as the dev branch service, and the live version response confirms the pre-existing dev guard. Stage the default and leave the separate Play Mode and A/B trial pages in the local workspace. Next release and verify the dev SHA and version flag, then design a level-matched Cathedral reverb comparison.
+
+Published d99cafd to dev. Railway deployment 95b1023a succeeded and the mantice-dev version endpoint reported that SHA with 4× live master drive. Chromium then played Reese Protocol, Glacial Pressure, and Simple Drone from the deployed site at 44,100 Hz and verified the worklet flag and preserved reference seeds. The standard WAV regression passed level, seed, repeatability, edits, reverb, cancellation, and local handling. Next compare the stock Cathedral impulse with a filtered late tail using the same driven source and wet loudness.
+
+### Step 3 — Breathing Cathedral late-tail A/B
+
+Plan to render seed 41005 through the dev catalog engine and its 4× master drive at 48 kHz. Feed one shared source into the stock Cathedral response and a candidate with low-cut and high-frequency damping confined to the late tail. Keep response samples through 80 ms identical and fade into the filtered response through 160 ms. Match wet loudness by adjusting only the late tail and verify the full mix with the same dry contribution. Keep WAVs outside Git and supply a private listening page with decay seeking, settings, and measurements.
+
+Completed the private Step 3 comparison on dev d99cafd. A uses the stock six-second Cathedral IR. B preserves its first 80 ms, crossfades through 160 ms, and uses first-order 45 Hz high-pass and 5 kHz low-pass filters on the remainder. The wet calibration adds 2.71 dB only to B's filtered late component. The wet-only pair uses a common output gain and matches within 0.03 LUFS. The full mix uses the normal live dry/wet blend and a 0.58 dB difference in final output trim, matching within 0.01 LUFS. All four 48 kHz, 24-bit stereo WAVs last 36 seconds, with a shared 30-second source and the remaining room decay. Chromium verified playback, the jump to 0:28, and position-preserving A/B switching. The linked ZIP passed its integrity check. Next audition the candidate before considering an opt-in live reverb change.
+
+### GitHub Pages migration on dev
+
+Railway reports that the personal workspace is on Hobby, has six projects, and projects $9.93 of usage this cycle. Free supports one project with up to three services and $5 of monthly usage. The current workspace does not fit. Dev-only work leaves the billing plan and production Pages source in place.
+
+Plan to build a standalone static artifact on dev with the official and community catalog snapshots, browser synthesis configurations, version, impulse responses, and bundled sample assets. Route the existing sharing actions to mantice-dev explicitly. Verify the artifact under a repository subpath with Railway blocked before tackling the dynamic workflows still handled by Python.
+
+The dev Pages build now packages 70 stock and 58 community presets, bundled sample assets, wavetable scopes, and impulse responses. Supported edits can be stored in this browser and reopened after reload. Chromium verified playback for Glacial Pressure, Grain Cloud, Tremor Cartography and a community preset, an edited WAV, a two-step Journey export and a shared deep link with zero Railway requests. The Share UI test intercepted the two expected mantice-dev routes and made no real community write.
+
+Plan to commit the build, static routing, and tests to dev. GitHub Actions will generate a review artifact without publishing the public Pages site. Verify the committed version and keep a private preview available. Remaining work includes the runtime compiler for structural changes, generation and mutation, YAML import and export, private wavetable imports, authenticated Freesound access, and refreshing the community catalog after publication. The Free plan fit must be resolved at the workspace level before moving production sharing.
+
+Pushed 39e98f3 to dev and confirmed the automatic mantice-dev deployment succeeded. Built the private Pages preview from a clean checkout of that commit at /browser-audio/exports/pages-dev/index.html. Chromium passed the same static tests from that exact URL. GitHub Actions run 50611411146 builds the dev artifact. Production Pages remains outside the workflow.
+
+Next, extract the preset normalization and browser coefficient builder so they have a browser-callable equivalent and can be compared on the same fixtures. This unlocks arbitrary edits, YAML and generated presets, and edited Journey steps. Then handle asset imports and the separate Freesound credential decision, and verify that a newly shared ID becomes readable once the catalog refreshes. The currently billed workspace cannot be switched to Free without addressing the other projects.
+
+### Browser preset compiler and generator
+
+Plan to move the pure preset conversions, validation, coefficient construction, and generation orchestration into shared Python modules. Load the same modules on demand in a browser worker backed by a pinned Pyodide distribution bundled into the dev Pages artifact. This preserves current behavior for structure changes, YAML, generator strategies, and mutation while keeping the main thread and browser audio worker independent.
+
+The browser preset worker passed Generate, Massive, mutation, formant edits, YAML and private wavetable tests. Added a direct Freesound client that uses a user-provided API token held in memory and keeps audio previews in device storage. Added fresh-share reads from the dev branch on GitHub, and transmission of browser wavetable attachments through the existing explicit Share action. Browser-only Freesound samples remain private and the share flow asks the user to select a bundled sample if needed.
+
+Plan to verify the final artifact with Railway blocked and mocked GitHub, Freesound and share responses. The optional publishing-only ASGI entry point requires GITHUB_BRANCH=dev and a configured MANTICE_PAGES_ORIGIN. To enable it later, use the Railway start command `uvicorn engine.share_service:app --host 0.0.0.0 --port \$PORT` and set the service health check to /health. Keep the existing Railway dev site available while reviewing the static artifact.
+
+Final dev verification passed 58 Python checks including attachment validation and eight DSP checks. Chromium exercised the static artifact's edited WAV, Journey, generated and mutated presets, YAML, formant edits, persistent wavetable import and playback, and mocked Freesound and new GitHub shares. Normal browsing and audio made zero Railway requests. The share-only ASGI service returned /health with dev branch, rejected the compiler route, passed a Pages-origin CORS preflight, and measured about 120 MiB idle RSS locally. This is not a Railway billing measurement. Plan to push the reviewed changes to dev and verify the clean Pages artifact and automatic mantice-dev deployment. No live community write is part of these tests.
+
+Published f9330a3 to dev. GitHub Actions run 50612306671 passed. A clean checkout built the private preview at /browser-audio/exports/pages-full-dev/index.html and both static browser suites passed from that route. The initial automatic mantice-dev deployment was removed. One retry at the exact same SHA restored the service, and direct checks verified the deployed SHA, dev branch flag, and live sharing name lookup without a write. The publishing-only ASGI entry point remains available for a future dev cutover. The pinned preset runtime occupies about 35 MB and is loaded only for dynamic preset tools. Public rollout remains gated on separate approval and the workspace plan. Freesound tests used mocked CC0 responses and verified the direct CORS preflight independently.
+
+### Dev one-click publishing and Free workspace check
+
+Plan to check whether the account can create a separate Free workspace without changing its current Hobby workspace. While checking that, use the existing mantice-dev service to run one real Share-button test on the dev Pages preview. Verify the resulting GitHub files and shared link, and label the preset as a dev smoke test. This test does not determine future Railway Free costs.
+
+The Railway connector lists only the occupied personal Hobby workspace and exposes no workspace-creation operation. The first live Pages Share-button test hit mantice-dev and returned HTTP 503. Railway variable names confirm GITHUB_BRANCH exists and GITHUB_TOKEN is absent. Next run the same UI flow through the local publishing-only service with the connected GitHub access to verify real dev writes separately from hosted credential setup.
+
+The local share-only relay published the named smoke-test YAML and JSON to GitHub dev and copied a link that Chromium reopened and played. The dev manifest was missing the entry. Inspection found the manifest update GET omitted the configured branch ref, so it read the default branch SHA before trying to write dev. Plan to fix branch-aware reads and conflict retries, test merge behavior, and index the existing smoke-test entry without creating another published preset.
+
+Fixed the manifest merge to read the configured branch and reread it on a concurrent-write conflict. The API now distinguishes a saved YAML from browser-link and gallery-index failures. Nine publishing and naming checks passed. Applied the fixed manifest helper to the existing smoke-test entry and verified it on GitHub dev. Plan to push the fix on dev and verify the resulting Pages artifact and the live gallery lookup. Creating a separate Free workspace and configuring its private GitHub write credential remain account setup steps.
+
+The private Pages gallery found the repaired test entry directly from GitHub dev. The live Railway gallery still excluded it after the first fix because its shared directory listing also omitted ref=dev. Plan to apply the branch reference to both directory readers and verify the live read without another publish.
+
+### Consolidate Railway and promote Pages to main
+
+Created a replacement mantice-dev service inside the existing mantice project, with dev source, its branch guard, and the same public error-reporting endpoint configuration. Verify the replacement before retiring the old project. Its public domain is mantice-dev-production.up.railway.app. The old project is a rollback point pending approval to delete it.
+
+Prepare the release atop origin/main and cherry-pick only the migration code, excluding the dev smoke-test data. Make static Pages behavior branch-specific so production reads main's library and uses the existing production share endpoint. Build and verify the release before changing the Pages publishing source. Keep billing and the other workspace projects out of this change.
+
+Replacement dev deployment succeeded from dev with the branch guard and public Sentry configuration. Updated the dev build to use the replacement domain. The production static artifact passed both Chromium suites and 30 targeted Python checks. Confirmed its branch is main, its sharing endpoint is the existing production service, and it keeps the current production drive default. The release worktree has no changes under shared/. Push main and verify the Pages artifact before switching GitHub Pages from its legacy docs-folder build to the new workflow.
+
+### Drone Studies production release
+
+Plan to bring the four verified factory presets and Night Crossing to main. Place Drone Studies within Official → Essentials and add a shortcut that loads the Journey into Morphing through the existing Quick Set behavior. Build the production Pages artifact, verify the collection and WAV renders in Chromium, then publish to main and check the live site.
+
+Ported the verified dev presets and DSP gestures to the production release base. The grouped entries now appear once under Essentials and the shortcut opens and focuses Morphing after loading Night Crossing. A confirmation protects any current Journey. Next, run the production Pages build and test the shortcut and WAVs without Railway audio requests.
+
+The production Pages artifact passed the preset collection and general static browser suites. All four presets played and produced distinct fixed-seed WAVs at the limits of their controls. Night Crossing started and exported all 81 seconds with signal through both crossfades. The shortcut opened and focused Morphing on desktop and a mobile viewport, and cancelling a replacement preserved the edited sequence. These playback and export checks made zero Railway requests. Publish the scoped release to main and verify the GitHub Pages deployment and live shortcut.
+
+### Release the approved DSP improvements
+
+Plan to promote the combined dev DSP profile and the corrected Harmonic Lantern overtone routing to main. Preserve production Pages publishing and sharing configuration and retain the established single-preset export path. Build and verify the production site before starting the compact Play view separately on dev.
+
+The production-shaped build passed 13 DSP checks, nine Python checks, and Chromium tests for combined preset playback, live edits, both Journey render modes, standard WAV, saved presets, and shared links. Normal static playback and export sent no Railway requests. The release preserves the existing production Pages workflow, share origin, and main catalog. Next, push main and verify the deployed profile.
+
+GitHub Pages deployed 0812615 successfully. Chromium confirmed the combined profile on the public site, played the four verification presets, and rendered both combined and stock Journey WAVs. The comparison page uses a production-appropriate label for its link back to Mantice.
+
+### Release the approved studio UI to main
+
+Plan to promote the approved dev layout, engine-aware signature controls, Essentials and Morphing sidebar, icon menus, and pinned header Play and Stop controls. Carry over the stylesheet into the production Pages artifact while preserving the existing production workflow and sharing configuration. Verify the production-shaped build and the published site.
+
+The production-shaped build passed Chromium checks for the sticky transport, icon tooltips, preset import and download, 48 kHz WAV export, the Sidebar's Essentials and Morphing categories, edited presets, and shared links. Both header suites passed at 1280, 390, and 320 px. Night Crossing exported its complete 81 seconds with signal through both crossfades. The production Pages artifact retains the main catalog, combined DSP profile, and existing share origin. Next, push main and verify the live Pages controls.
+
+### Release the inline export support message on main
+
+Plan to promote the verified dev message to the production Pages build. Preserve the existing support preference key, snooze, opt-out and frequency cap. Keep the download first and verify preset and Journey exports, including suppression after dismissal, before checking the deployed site.
+
+The production-shaped build passed all 11 targeted support and sharing checks. Chromium verified that the message appears only after the WAV download is initiated, that a rejected export shows no offer, and that both dismissal choices survive reloads. The static smoke suite passed with only mocked publishing requests. Next, push main and verify the feature flag and download behavior on the public site.

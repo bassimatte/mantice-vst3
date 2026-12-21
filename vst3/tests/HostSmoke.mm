@@ -343,21 +343,21 @@ void testEditor(Host& host, bool refreshCommunity) {
     require(waitForEditor(web, @"document.getElementById('vst3-show-visualizer')?.checked === true"),
             "The Settings visualizer toggle is not initialized");
     evaluate(web, @"document.getElementById('btn-settings').click(); document.getElementById('vst3-show-visualizer').click()");
-    require(waitForEditor(web, @"document.getElementById('visualizer-card')?.getBoundingClientRect().height === 0"),
+    require(waitForEditor(web, @"document.getElementById('play-visualizer')?.getBoundingClientRect().height === 0"),
             "The visualizer card still takes up space after hiding");
     for (int i = 0; i < 6; ++i)
         tick();
     MemoryStream visualizerState;
     require(host.component->getState(&visualizerState) == kResultOk, "Could not save visualizer preference");
     evaluate(web, @"document.getElementById('vst3-show-visualizer').click()");
-    require(waitForEditor(web, @"document.getElementById('visualizer-card')?.getBoundingClientRect().height > 0"),
+    require(waitForEditor(web, @"document.getElementById('play-visualizer')?.getBoundingClientRect().height > 0"),
             "The visualizer could not be shown again");
     evaluate(web, @"window.visualizerRecallTesting = true");
     visualizerState.seek(0, IBStream::kIBSeekSet, nullptr);
     require(host.component->setState(&visualizerState) == kResultOk, "Could not restore visualizer preference");
     require(waitForEditor(web, @"!window.visualizerRecallTesting && currentParams?.name === 'Warm Pad'"
         " && document.getElementById('vst3-show-visualizer')?.checked === false"
-        " && document.getElementById('visualizer-card').hidden"),
+        " && document.getElementById('play-visualizer').hidden"),
             "Project recall did not restore the hidden visualizer");
     evaluate(web, @"currentParams.name='Smoke Test Patch'; window.manticeHostSync(); true");
     bool patchStored = false;
@@ -370,7 +370,7 @@ void testEditor(Host& host, bool refreshCommunity) {
     }
     require(patchStored, "The state from the editor did not reach the component");
     require(waitForEditor(web, @"['connection-overlay','btn-share','btn-render-files','btn-support-settings','btn-problem',"
-        "'btn-first-guide','btn-deep-guide'].every(id=>!document.getElementById(id)?.getClientRects().length)"),
+        "'btn-first-guide','btn-deep-guide','btn-files','export-support'].every(id=>!document.getElementById(id)?.getClientRects().length)"),
             "Website-only controls are visible inside the plug-in");
     evaluate(web, @"window.galleryRefreshCount = 0;"
         "window.galleryLastRefresh = () => document.getElementById('vst3-community-last-refresh').textContent;"
@@ -389,6 +389,10 @@ void testEditor(Host& host, bool refreshCommunity) {
         "};");
     if (refreshCommunity)
         evaluate(web, @"window.testLiveGallery = true");
+    evaluate(web, @"document.getElementById('btn-hamburger').click();"
+        "document.getElementById('mobile-preset-actions').open = true");
+    require(waitForEditor(web, @"document.getElementById('btn-gallery').getBoundingClientRect().width > 0"),
+            "The Studio Presets menu did not expose the Gallery at minimum width");
     evaluate(web, @"document.getElementById('btn-gallery').click()");
     require(waitForEditor(web, @"window.galleryRefreshCount === 1 && document.querySelectorAll('.gallery-card').length >= 58"
         " && !document.querySelector('[data-gallery-plays]')"
@@ -455,10 +459,38 @@ void testEditor(Host& host, bool refreshCommunity) {
     host.controller->setParamNormalized(layer1Cutoff, host.controller->plainParamToNormalized(layer1Cutoff, 530));
     require(waitForEditor(web, @"Number(document.getElementById('lp-filter_cutoff').value) === 530"),
             "The editor did not reflect the cutoff sent from the host");
+    evaluate(web, @"document.getElementById('btn-hamburger').click();"
+        "document.querySelector('[data-path$=\"/Harmonic Lantern.yaml\"]').click()");
+    require(waitForEditor(web, @"currentParams.name === 'Harmonic Lantern'"
+        " && !document.getElementById('preset-gesture').hidden"
+        " && document.getElementById('preset-gesture-label').textContent === 'Brightness'"),
+            "Harmonic Lantern or its Studio gesture did not load");
+    evaluate(web, @"const gesture = document.getElementById('preset-gesture-slider');"
+        "gesture.value = 83; gesture.dispatchEvent(new Event('input')); gesture.dispatchEvent(new Event('change'));");
+    require(waitForEditor(web, @"currentParams.layers.some(layer =>"
+        " layer.fm_index === dspTrialTools.lanternBrightness(0.83).fm_index)"),
+            "The Studio Brightness gesture did not edit the native preset");
+    require(waitForEditor(web, @"document.getElementById('btn-header-play').getBoundingClientRect().width > 0"
+        " && document.getElementById('vst3-mode').getBoundingClientRect().width > 0"),
+            "Studio transport or playback mode disappeared at minimum width");
+    evaluate(web, @"document.getElementById('btn-hamburger').click();"
+        "document.getElementById('night-crossing-journey').click()");
+    require(waitForEditor(web, @"currentJourney.name === 'Night Crossing' && currentJourney.steps.length === 3"
+        " && currentJourney.steps.every(step => step.presetParams?.layers.length)"
+        " && document.getElementById('now-playing').textContent === 'Night Crossing'"),
+            "The Night Crossing shortcut did not load all three Journey scenes");
+    evaluate(web, @"const updateStatus = window.manticeHostStatus;"
+        "window.manticeHostStatus = info => { window.auditionTest = info.audition; updateStatus(info); };"
+        "document.getElementById('btn-header-play').click()");
+    require(waitForEditor(web, @"window.auditionTest === true"),
+            "The Studio header did not start native audition");
+    evaluate(web, @"document.getElementById('btn-header-stop').click()");
+    require(waitForEditor(web, @"window.auditionTest === false"),
+            "The Studio header did not stop native audition");
     require(view->removed() == kResultOk, "Editor did not detach");
     host.controller->setComponentHandler(nullptr);
     [window orderOut:nil];
-    std::cout << "Editor verified the visualizer, project state, and community gallery\n";
+    std::cout << "Editor verified the Studio playback, factory Journey, host automation, visualizer, state, and community gallery\n";
 }
 }
 

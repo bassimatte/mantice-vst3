@@ -157,27 +157,82 @@ header {
   border-bottom: 1px solid var(--border);
   gap: 12px;
   position: relative;
+  z-index: 20;
 }
 .header-brand {
   display: flex;
   align-items: baseline;
   gap: 8px;
 }
+.header-brand { flex: 1; }
 .header-transport {
+  display: flex;
+  flex: none;
+  margin-inline-end: 8px;
+  overflow: visible;
+}
+.header-transport .top-menu-button {
+  background: var(--surface2);
+  border-radius: 0;
+}
+.header-transport .top-menu-button:first-child {
+  color: var(--accent);
+  border-radius: 5px 0 0 5px;
+}
+.header-transport .top-menu-button:last-child {
+  color: var(--text-dim);
+  border-radius: 0 5px 5px 0;
+  margin-inline-start: -1px;
+}
+.header-transport .top-menu-button:is(:hover, :focus-visible) {
+  z-index: 1;
+  background: var(--accent-glow);
+  color: var(--accent);
+}
+
+#play-panel {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: grid;
+  gap: 7px;
+  flex: none;
+  padding: 9px 12px;
+}
+.play-heading, .play-controls {
   display: flex;
   align-items: center;
   gap: 8px;
-  position: absolute;
-  left: calc(220px + (100% - 220px) / 2);
-  transform: translateX(-50%);
+  min-width: 0;
 }
+.play-heading { justify-content: space-between; }
+.play-controls { flex-wrap: wrap; }
+.play-controls .transport-btn {
+  width: auto;
+  border-radius: 4px;
+  font-size: 12px;
+}
+.play-controls .transport-btn, #btn-edit-preset {
+  min-height: 34px;
+  padding: 0 10px;
+}
+#btn-edit-preset { flex: none; width: auto; }
+#play-panel .monitor-volume { min-width: 0; }
+#play-panel #status {
+  color: var(--text-dim);
+  font-size: 10px;
+  min-height: 1.35em;
+  overflow-wrap: anywhere;
+}
+#preset-gesture[hidden] { display: none; }
+#preset-gesture .param-row { grid-template-columns: max-content minmax(0, 1fr) 40px; margin: 0; }
+#preset-gesture-slider { margin: 8px 0; touch-action: pan-y; }
 .monitor-volume {
   display: flex;
   align-items: center;
   gap: 5px;
   min-width: 142px;
 }
-.monitor-mobile { display: none; }
 .monitor-mute {
   width: 26px;
   height: 26px;
@@ -230,9 +285,6 @@ header {
 .monitor-volume.boosted .monitor-mute {
   color: var(--engine-fm);
 }
-header .status {
-  margin-left: auto;
-}
 header h1 {
   font-size: 16px;
   font-weight: 700;
@@ -255,22 +307,12 @@ header h1 {
 .creator-link:focus-visible {
   color: var(--accent);
 }
-header .status {
-  margin-left: auto;
-  font-size: 10px;
-  color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  background: var(--surface2);
-  padding: 3px 8px;
-  border: 1px solid var(--border);
-}
 .now-playing {
-  font-size: 11px;
+  flex: 1;
+  font-size: 14px;
   color: var(--accent);
   font-weight: 700;
-  letter-spacing: 0.05em;
-  max-width: 200px;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -299,10 +341,105 @@ header .status {
 .settings-menu {
   position: relative;
 }
-#btn-settings {
-  width: 28px;
-  height: 28px;
-  font-size: 16px;
+.top-menu-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.top-menu-button:hover, .top-menu-button[aria-expanded="true"] { border-color: var(--accent); }
+.top-menu-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.top-menu-button::after {
+  content: attr(aria-label);
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 2100;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface2);
+  color: var(--text);
+  font: 600 12px/1.2 system-ui, sans-serif;
+  white-space: nowrap;
+  visibility: hidden;
+  pointer-events: none;
+}
+.top-menu-button:focus-visible:not([aria-expanded="true"])::after { visibility: visible; }
+@media (hover: hover) {
+  .top-menu-button:hover:not([aria-expanded="true"])::after { visibility: visible; }
+}
+
+.top-menu-icon { position: relative; width: 18px; height: 18px; }
+.top-menu-icon::before, .top-menu-icon::after { position: absolute; content: ''; }
+.top-menu-icon--play::before {
+  top: 3px;
+  left: 6px;
+  border: solid transparent;
+  border-width: 6px 0 6px 10px;
+  border-left-color: currentColor;
+}
+.top-menu-icon--stop::before {
+  inset: 4px;
+  border: 1.5px solid currentColor;
+  border-radius: 1px;
+}
+
+.top-menu-icon--presets::before {
+  inset: 3px 2px 3px 4px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  box-shadow: -2px -2px 0 -0.5px currentColor;
+}
+.top-menu-icon--presets::after {
+  top: 8px;
+  left: 7px;
+  width: 5px;
+  height: 1.5px;
+  background: currentColor;
+}
+.top-menu-icon--export {
+  background: linear-gradient(currentColor, currentColor) center bottom 1px / 14px 1.5px no-repeat;
+}
+.top-menu-icon--export::before {
+  top: 2px;
+  left: 8px;
+  width: 2px;
+  height: 9px;
+  background: currentColor;
+}
+.top-menu-icon--export::after {
+  top: 5px;
+  left: 5px;
+  width: 8px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.top-menu-icon--settings::before {
+  top: 4px;
+  left: 2px;
+  width: 14px;
+  height: 1.5px;
+  background: currentColor;
+  box-shadow: 0 4.5px currentColor, 0 9px currentColor;
+}
+.top-menu-icon--settings::after {
+  top: 2.5px;
+  left: 5px;
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 4px 4.5px currentColor, -1px 9px currentColor;
 }
 .settings-dropdown {
   display: none;
@@ -364,11 +501,6 @@ header .status {
 .files-menu-wrapper {
   position: relative;
 }
-#btn-files {
-  width: 28px;
-  height: 28px;
-  font-size: 15px;
-}
 .files-dropdown {
   display: none;
   position: absolute;
@@ -383,6 +515,24 @@ header .status {
   box-shadow: 0 4px 16px rgba(0,0,0,0.4);
 }
 .files-dropdown.open { display: block; }
+#preset-actions .file-menu-item, #btn-browse-presets {
+  display: block;
+  width: 100%;
+  min-height: 34px;
+  background: transparent;
+  border: 0;
+  text-align: left;
+}
+#preset-actions .file-menu-item:hover, #btn-browse-presets:hover {
+  background: var(--accent-glow);
+  color: var(--accent);
+}
+#mobile-preset-actions { margin: 0 0 8px; }
+#mobile-preset-actions summary {
+  padding: 9px 10px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
 .dropdown-section-label {
   font-size: 10px;
   color: var(--accent);
@@ -428,7 +578,8 @@ aside h3 {
 }
 .preset-category summary::-webkit-details-marker { display: none; }
 .preset-category summary:hover { color: var(--accent); }
-.preset-item {
+.preset-journey-link { display: block; text-decoration: none; }
+.preset-item, .preset-journey-link {
   padding: 3px 12px 3px 20px;
   font-size: 10px;
   color: var(--text-dim);
@@ -439,7 +590,7 @@ aside h3 {
   border-left: 2px solid transparent;
   transition: all 0.1s;
 }
-.preset-item:hover { color: var(--text); border-left-color: var(--text-dim); background: var(--surface2); }
+.preset-item:hover, .preset-journey-link:hover, .preset-journey-link:focus-visible { color: var(--text); border-left-color: var(--text-dim); background: var(--surface2); }
 .preset-item.active { color: var(--accent); border-left-color: var(--accent); background: var(--accent-glow); }
 
 /* ── Preset source sections (Official / Community) ── */
@@ -704,6 +855,10 @@ aside h3 {
 }
 .btn-outline:hover { background: var(--accent-glow); }
 
+@media (min-width: 769px) {
+  main { scroll-padding-top: calc(12px + var(--play-panel-height, 120px)); }
+}
+
 /* ── Main ───────────────────────────────────────── */
 main {
   overflow-y: auto;
@@ -724,6 +879,7 @@ main {
   border: 1px solid var(--border);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 2.5%, transparent);
 }
+#dsp-damping-row[hidden] { display: none; }
 .card h2 {
   font-size: 10px;
   text-transform: uppercase;
@@ -734,12 +890,10 @@ main {
   padding-bottom: 5px;
   border-bottom: 1px solid var(--border);
 }
+#preset-gesture-hint { color: var(--text-dim); font-size: 11px; }
 
 /* Visualizer */
 .mantice-vst3 [data-web-only], html:not(.mantice-vst3) [data-vst3-only] { display: none !important; }
-.mantice-vst3 #vst3-export-preset {
-  display: block; width: 100%; text-align: left; background: transparent; border: 0;
-}
 .mantice-vst3 #vst3-help {
   width: min(400px, calc(100vw - 48px)); padding: 18px; color: var(--text);
   background: var(--surface); border: 1px solid var(--border);
@@ -751,8 +905,26 @@ main {
 #vst3-community-offline { color: var(--danger); font-weight: 700; }
 
 .visualizer-container { position: relative; display: flex; gap: 4px; min-width: 0; }
-#visualizer-card[hidden], #vst3-visualizer-setting[hidden] { display: none; }
+#play-visualizer[hidden], #vst3-visualizer-setting[hidden] { display: none; }
 .mantice-vst3 .visualizer-container canvas { width: 0; }
+.mantice-vst3 #spectrum-canvas { display: block; }
+.mantice-vst3 #vst3-mode {
+  display: inline-block;
+  align-self: stretch;
+  margin-inline-start: 5px;
+  min-height: 30px;
+  color: var(--text);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 0 5px;
+  font: inherit;
+  font-size: 11px;
+}
+.mantice-vst3 #btn-header-stop {
+  border-radius: 0 5px 5px 0;
+  margin-inline-start: -1px;
+}
 #aurora-canvas {
   flex: 1;
   min-width: 0;
@@ -890,21 +1062,6 @@ main {
 }
 
 /* ── Hamburger & Responsive ────────────────────── */
-.hamburger {
-  display: none;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--text);
-  font-size: 16px;
-  cursor: pointer;
-  margin-left: 8px;
-}
-.hamburger:hover { border-color: var(--accent); color: var(--accent); }
-.mobile-now-playing { display: none; }  /* hidden on desktop */
 .sidebar-backdrop {
   display: none;
   position: fixed;
@@ -916,6 +1073,7 @@ main {
 
 @media (max-width: 768px) {
   body {
+    --mobile-header-offset: calc(48px / var(--app-zoom, 1));
     display: block;
     overflow-y: auto;
     overflow-x: hidden;
@@ -924,10 +1082,9 @@ main {
     min-height: 100dvh;
     -webkit-overflow-scrolling: touch;
   }
-  .hamburger { display: flex; }
   aside {
     position: fixed;
-    top: 40px;
+    top: var(--mobile-header-offset);
     left: 0;
     bottom: 0;
     width: 260px;
@@ -935,82 +1092,61 @@ main {
     transform: translateX(-100%);
     transition: transform 0.2s ease;
   }
+  #preset-sidebar { overscroll-behavior: contain; }
   aside.sidebar-open { transform: translateX(0); }
+  html:has(#preset-sidebar.sidebar-open) { overflow: hidden; }
 
   /* Header: hide brand text, keep controls compact */
   header {
+    zoom: calc(1 / var(--app-zoom, 1));
     position: sticky;
     top: 0;
     z-index: 900;
     gap: 6px;
     padding: 0 8px;
     flex-wrap: nowrap;
-    height: 40px;
+    height: 48px;
     justify-content: space-between;
   }
   .header-brand h1 { font-size: 12px; letter-spacing: 0.1em; }
   .header-byline { display: none; }
-  .header-transport {
-    position: static;
-    transform: none;
-    left: auto;
-    flex: 1;
-    justify-content: center;
-  }
-  .monitor-desktop { display: none; }
-  .monitor-mobile {
-    display: flex;
-    min-width: 112px;
-    justify-content: flex-end;
-  }
-  .monitor-mobile input[type="range"] {
-    width: 72px;
-    min-height: 32px;
-    touch-action: pan-y;
-  }
-  .monitor-mobile .monitor-volume-value { display: none; }
-  .monitor-mobile .monitor-mute {
-    width: 32px;
-    height: 32px;
-  }
-  header .status { display: none; }
-  .now-playing { display: none; }
+  #play-panel { top: var(--mobile-header-offset); padding: 7px 9px; }
+  #play-panel .monitor-volume input[type="range"] { width: 62px; touch-action: pan-y; }
+  #play-panel .monitor-volume-value { display: none; }
+  #play-panel .monitor-mute { width: 32px; height: 32px; }
+  #play-panel .transport-btn, #btn-edit-preset { min-height: 44px; }
+  #preset-gesture-slider { margin: 0; }
+  main [id].card-collapsible { scroll-margin-top: calc(var(--mobile-header-offset) + 4px + var(--play-panel-height, 140px)); }
   .zoom-btn { display: none; }
-  /* Files and Settings buttons stay visible on mobile */
-  #btn-files  { display: flex; }
-  #btn-settings { display: flex; }
-  /* Order the header wrappers: files | presets(hamburger) | settings */
-  .files-menu-wrapper { order: 96; }
-  .hamburger { order: 97; }
-  .settings-menu { order: 98; }
-
-  /* Preset name bar below header */
-  .mobile-now-playing {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    position: sticky;
-    top: 40px;
-    z-index: 899;
-    background: var(--bg2);
-    border-bottom: 1px solid var(--border);
-    text-align: center;
-    font-size: 11px;
-    letter-spacing: 0.08em;
-    color: var(--accent);
-    padding: 3px 8px;
-    min-height: 18px;
-    line-height: 18px;
+  .top-menu-button { width: 44px; height: 44px; }
+  .header-transport { margin-inline-end: 0; }
+  .header-brand { min-width: 0; gap: 4px; }
+  .header-brand .dirty-badge {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    padding: 0;
+    margin-left: 1px;
+    font-size: 0;
+    border-radius: 50%;
   }
-  #mobile-now-playing {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .settings-dropdown .zoom-btn { display: flex; }
+  .files-dropdown, .settings-dropdown {
+    position: fixed;
+    top: 54px;
+    right: 8px;
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - 62px);
+    overflow: auto;
   }
-
-  /* Now-playing and status hidden on mobile (save space) */
+  .settings-dropdown.open { max-height: calc(100dvh - 62px); }
+  .sidebar-backdrop { top: var(--mobile-header-offset); }
+  @media (max-width: 360px) {
+    header { gap: 4px; padding-inline: 6px; }
+    .header-brand h1 { font-size: 11px; letter-spacing: 0.04em; }
+    .header-brand .dirty-badge { position: absolute; left: 6px; bottom: 4px; }
+  }
+  #preset-actions .file-menu-item { min-height: 44px; }
 
   /* Main content — no scroll container, flows naturally */
   main {
@@ -1407,8 +1543,7 @@ button:disabled {
   .mood-btn,
   .tag-btn,
   .docs-tab,
-  .zoom-btn,
-  .hamburger {
+  .zoom-btn {
     min-height: 44px;
     min-width: 44px;
   }
@@ -1674,6 +1809,36 @@ button:disabled {
 .support-actions .btn { flex:1; text-align:center; text-decoration:none; }
 .support-optout { display:block; margin:14px auto 0; padding:4px; border:0; background:none; color:var(--text-dim); font:9px 'Space Mono',monospace; text-decoration:underline; cursor:pointer; }
 .support-optout:hover, .support-optout:focus-visible { color:var(--accent); }
+#export-support {
+  max-width: 62ch;
+  padding: 10px 0 2px;
+  border-top: 1px solid var(--border);
+  color: var(--text-dim);
+  font: 400 13px/1.5 system-ui, sans-serif;
+}
+#export-support h3 { margin: 0 0 2px; color: var(--text); font-size: 13px; font-weight: 650; }
+#export-support p { margin: 0; }
+.export-support-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 4px; }
+.export-support-actions :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+  cursor: pointer;
+}
+.export-support-actions a { color: var(--accent); font-weight: 600; }
+.export-support-actions :is(a, button):hover { color: var(--text); }
+.export-support-actions :is(a, button):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (pointer: coarse) {
+  .export-support-actions :is(a, button) { min-height: 44px; }
+}
+
 @media (max-width:560px) {
   #support-overlay { align-items:flex-end; }
   .support-modal { width:100vw; max-width:none; margin:0; border-right:0; border-bottom:0; border-left:0; }
@@ -2154,6 +2319,10 @@ button:disabled {
   padding:2px 6px; font-size:10px; border-radius:3px; flex:1;
 }
 </style>
+<link rel="stylesheet" href="./browser-audio/studio.css">
+<script>
+const openTidalGlass = new URLSearchParams(location.search).get('view') === 'tidal-glass';
+</script>
 </head>
 <body>
 <dialog id="problem-dialog" data-web-only aria-labelledby="problem-title">
@@ -2192,47 +2361,46 @@ button:disabled {
         Matteo Bassi
       </a>
     </span>
-    <span class="dirty-badge" id="dirty-indicator" style="display:none">MODIFIED</span>
+    <span class="dirty-badge" id="dirty-indicator" title="Preset modified" style="display:none">MODIFIED</span>
   </div>
-  <button class="hamburger" id="btn-hamburger">☰</button>
-  <div class="header-transport">
-    <button class="transport-btn btn-preview" id="btn-preview" title="Play [A]">▶</button>
-    <button class="transport-btn btn-stop" id="btn-stop" title="Stop [S]">⏹</button>
-    <div class="monitor-volume monitor-desktop" title="Listening volume only — presets and downloads are unchanged">
-      <button class="monitor-mute" type="button" data-monitor-mute aria-label="Mute monitor" aria-pressed="false">🔊</button>
-      <input type="range" min="-40" max="6" step="1" value="0" data-monitor-volume aria-label="Monitor volume">
-      <span class="monitor-level" data-monitor-level role="meter" aria-label="Monitor output level" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60"><span class="monitor-level-fill"></span></span>
-      <span class="monitor-volume-value" data-monitor-value>0 dB</span>
-    </div>
-    <span id="live-indicator" title="Applying changes…"></span>
-    <svg class="progress-ring" id="progress-ring" viewBox="0 0 64 64" style="display:none">
-      <circle class="ring-bg" cx="32" cy="32" r="28"/>
-      <circle class="ring-fill" id="progress-ring-fill" cx="32" cy="32" r="28" stroke-dasharray="175.93" stroke-dashoffset="175.93"/>
-    </svg>
+  <div class="header-transport" role="group" aria-label="Playback">
+    <button class="top-menu-button" id="btn-header-play" type="button" aria-label="Play audio">
+      <span class="top-menu-icon top-menu-icon--play" aria-hidden="true"></span>
+    </button>
+    <button class="top-menu-button" id="btn-header-stop" type="button" aria-label="Stop audio">
+      <span class="top-menu-icon top-menu-icon--stop" aria-hidden="true"></span>
+    </button>
   </div>
-  <span class="now-playing" id="now-playing"></span>
-  <span class="status" id="status">READY</span>
-  <div class="files-menu-wrapper" id="files-menu-wrapper">
-    <button class="zoom-btn" id="btn-files" title="Files">◳</button>
-    <div class="files-dropdown" id="files-dropdown">
+  <div class="files-menu-wrapper" id="presets-menu-wrapper">
+    <button class="top-menu-button" id="btn-hamburger" type="button" aria-label="Presets" aria-controls="preset-dropdown" aria-expanded="false">
+      <span class="top-menu-icon top-menu-icon--presets" aria-hidden="true"></span>
+    </button>
+    <div class="files-dropdown" id="preset-dropdown" aria-label="Preset actions">
       <div class="dropdown-section-label">Presets</div>
-      <div class="file-menu-item" id="btn-restore">↺ Default</div>
-      <div class="file-menu-item" id="btn-share" data-web-only>🔗 Share</div>
-      <div class="file-menu-item" id="btn-gallery">🎨 Gallery</div>
-      <div class="file-menu-item" id="btn-export" data-web-only>⬇ Download</div>
-      <button class="file-menu-item" id="vst3-export-preset" data-vst3-only type="button">Export preset</button>
-      <div class="file-menu-item" id="btn-import-file">📂 Load preset</div>
-      <input type="file" id="import-preset-input" accept=".yaml,.yml" style="display:none">
-      <div class="settings-divider"></div>
-      <div class="dropdown-section-label" data-web-only>Export Audio</div>
+      <button class="file-menu-item" id="btn-browse-presets" type="button">Browse presets</button>
+      <div id="preset-actions">
+        <button class="file-menu-item" id="btn-gallery" type="button">Gallery</button>
+        <button class="file-menu-item" id="btn-import-file" type="button">Import preset</button>
+        <button class="file-menu-item" id="btn-export" type="button">Download preset</button>
+        <button class="file-menu-item" id="btn-share" data-web-only type="button">Share preset</button>
+        <button class="file-menu-item" id="btn-restore" type="button">Restore defaults</button>
+        <input type="file" id="import-preset-input" accept=".yaml,.yml" hidden>
+      </div>
+    </div>
+  </div>
+  <div class="files-menu-wrapper" id="files-menu-wrapper" data-web-only>
+    <button class="top-menu-button" id="btn-files" type="button" aria-label="Export Audio" aria-controls="files-dropdown" aria-expanded="false">
+      <span class="top-menu-icon top-menu-icon--export" aria-hidden="true"></span>
+    </button>
+    <div class="files-dropdown" id="files-dropdown" aria-label="Export audio">
+      <div class="dropdown-section-label">Export Audio</div>
       <div class="settings-row">
-        <span class="settings-label" data-web-only>Duration</span>
-        <label class="settings-label" for="duration" data-vst3-only>Automation duration</label>
+        <label class="settings-label" for="duration">Duration</label>
         <input type="number" id="duration" value="60" min="5" max="3600" style="width:60px; font-size:11px; background:var(--surface); color:var(--text); border:1px solid var(--border); padding:2px 4px;">
         <span style="font-size:11px; color:var(--text-dim)">s</span>
       </div>
-      <div class="settings-row" data-web-only>
-        <span class="settings-label">Format</span>
+      <div class="settings-row">
+        <label class="settings-label" for="format">Format</label>
         <select id="format" style="font-size:11px; background:var(--surface); color:var(--text); border:1px solid var(--border); padding:2px 4px;">
           <option value="wav">WAV</option>
           <option value="flac">FLAC</option>
@@ -2240,39 +2408,47 @@ button:disabled {
           <option value="mp3">MP3</option>
         </select>
       </div>
-      <div class="settings-row" data-web-only>
-        <span class="settings-label">Hi-Res</span>
-        <div class="toggle" id="hires-toggle" title="48 kHz. WAV and FLAC preserve 24-bit samples."></div>
-        <span style="font-size:10px; color:var(--text-dim)">48 kHz</span>
+      <div class="settings-row">
+        <span class="settings-label">Quality</span>
+        <button type="button" class="toggle" id="hires-toggle" aria-pressed="false" aria-label="High-resolution audio" title="48 kHz. WAV and FLAC preserve 24-bit samples."></button>
+        <span style="font-size:10px; color:var(--text-dim)">Hi-Res · 48 kHz</span>
       </div>
       <div class="settings-row" data-web-only>
         <span class="settings-label">Loudness</span>
-        <div class="toggle on" id="normalize-loudness-toggle" data-state="1" title="Target −18 LUFS with at most +9 dB gain and a −1 dBTP ceiling"></div>
+        <button type="button" class="toggle on" id="normalize-loudness-toggle" data-state="1" aria-pressed="true" aria-label="Balance loudness" title="Target −18 LUFS with at most +9 dB gain and a −1 dBTP ceiling"></button>
         <span id="normalize-loudness-label" style="font-size:10px; color:var(--text-dim)">Balanced</span>
       </div>
-      <div class="settings-row" style="margin-top:4px" data-web-only>
-        <button class="btn btn-outline btn-render" id="btn-render-files" style="width:100%; font-size:11px; padding:5px 0">⬤ Render &amp; Download</button>
+      <div class="settings-row" style="margin-top:4px">
+        <button class="btn btn-outline btn-render" id="btn-render-files" style="width:100%; font-size:11px; padding:5px 0">Export Audio</button>
       </div>
     </div>
   </div>
   <div class="settings-menu" id="settings-menu">
-    <button class="zoom-btn" id="btn-settings" title="Settings">⚙</button>
-    <div class="settings-dropdown" id="settings-dropdown">
+    <button class="top-menu-button" id="btn-settings" type="button" aria-label="Settings" aria-controls="settings-dropdown" aria-expanded="false">
+      <span class="top-menu-icon top-menu-icon--settings" aria-hidden="true"></span>
+    </button>
+    <div class="settings-dropdown" id="settings-dropdown" aria-label="Settings">
+      <div class="dropdown-section-label">Settings</div>
+      <div class="dropdown-section-label">Appearance</div>
       <div class="settings-row">
         <span class="settings-label">Zoom</span>
-        <button class="zoom-btn" id="btn-zoom-out" title="Zoom out (Ctrl+-)">−</button>
+        <button class="zoom-btn" id="btn-zoom-out" aria-label="Zoom out" title="Zoom out (Ctrl+-)">−</button>
         <span id="zoom-pct-display" style="font-size:9px; color:var(--text-dim); min-width:30px; text-align:center; font-family:'Space Mono',monospace;">110%</span>
-        <button class="zoom-btn" id="btn-zoom-in" title="Zoom in (Ctrl+=)">+</button>
+        <button class="zoom-btn" id="btn-zoom-in" aria-label="Zoom in" title="Zoom in (Ctrl+=)">+</button>
       </div>
       <div class="settings-row">
         <span class="settings-label">Theme</span>
-        <button class="zoom-btn" id="btn-theme-header" title="Toggle dark/light mode">◑</button>
+        <button class="zoom-btn" id="btn-theme-header" aria-label="Toggle light or dark theme" title="Toggle dark/light mode">◑</button>
       </div>
       <div class="settings-row" id="vst3-visualizer-setting" hidden>
         <label class="settings-label" for="vst3-show-visualizer">Show visualizer</label>
-        <input type="checkbox" id="vst3-show-visualizer" aria-controls="visualizer-card" checked>
+        <input type="checkbox" id="vst3-show-visualizer" aria-controls="play-visualizer" checked>
       </div>
       <div class="settings-divider"></div>
+      <div id="vst3-playback-settings" data-vst3-only>
+        <div class="dropdown-section-label">Playback</div>
+      </div>
+      <div class="dropdown-section-label">Help</div>
       <div class="settings-row" data-vst3-only>
         <button class="settings-info-btn" id="vst3-help-button" type="button">Plug-in help</button>
       </div>
@@ -2302,16 +2478,6 @@ button:disabled {
     </div>
   </div>
 </header>
-<div class="mobile-now-playing">
-  <span id="mobile-now-playing"></span>
-  <div class="monitor-volume monitor-mobile" title="Listening volume only — presets and downloads are unchanged">
-    <button class="monitor-mute" type="button" data-monitor-mute aria-label="Mute monitor" aria-pressed="false">🔊</button>
-    <input type="range" min="-40" max="6" step="1" value="0" data-monitor-volume aria-label="Monitor volume">
-    <span class="monitor-level" data-monitor-level role="meter" aria-label="Monitor output level" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60"><span class="monitor-level-fill"></span></span>
-    <span class="monitor-volume-value" data-monitor-value>0 dB</span>
-  </div>
-</div>
-
 <!-- Docs Modal -->
 <div class="docs-overlay" id="docs-overlay" data-web-only>
   <div class="docs-modal">
@@ -2919,7 +3085,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
           <tr><td>🔒 Lock seed</td><td>Click the lock icon next to seed to get reproducible results across previews</td></tr>
           <tr><td>📁 File menu</td><td>Click "File ▾" at the bottom of the sidebar for Save, Save As, Restore, Export</td></tr>
           <tr><td>🎛 Collapse cards</td><td>Click any section header (Settings, Binaural, Reverb, Earth&Air) to collapse/expand</td></tr>
-          <tr><td>📱 Mobile</td><td>Use the ☰ hamburger menu on small screens to toggle the sidebar</td></tr>
+          <tr><td>📱 Mobile</td><td>Use Presets on small screens to open the preset browser</td></tr>
         </table>
       </div>
 
@@ -2992,7 +3158,10 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
   </div>
 </div>
 
-<aside>
+<aside id="preset-sidebar" aria-label="Presets">
+  <details id="mobile-preset-actions" hidden>
+    <summary>Preset actions</summary>
+  </details>
   <div class="sidebar-section">
     <h3>Generator</h3>
     <div class="mood-grid" id="mood-grid">
@@ -3067,7 +3236,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
     <summary>Filter by tag</summary>
     <div class="tag-filter" id="tag-filter"></div>
   </details>
-  <div id="preset-list">
+  <div id="preset-list" tabindex="-1">
     <!-- Loading skeleton shown until presets load -->
     <div class="preset-loading" id="preset-loading">
       <div style="padding: 12px; color: var(--text-dim); font-size: 11px; text-align: center;">
@@ -3079,18 +3248,59 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
 <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
 
 <main>
+  <section class="card" id="play-panel" aria-label="Play">
+    <div class="play-heading">
+      <span class="now-playing" id="now-playing">Choose a preset</span>
+      <button class="btn btn-outline" type="button" id="btn-edit-preset" aria-controls="layers-card">Edit</button>
+    </div>
+    <div class="play-controls">
+      <button class="transport-btn btn-preview" id="btn-preview" title="Play [A]">Play</button>
+      <button class="transport-btn btn-stop" id="btn-stop" title="Stop [S]">Stop</button>
+      <div class="monitor-volume" title="Listening volume only — presets and downloads are unchanged">
+        <button class="monitor-mute" type="button" data-monitor-mute aria-label="Mute monitor" aria-pressed="false">🔊</button>
+        <input type="range" min="-40" max="6" step="1" value="0" data-monitor-volume aria-label="Monitor volume">
+        <span class="monitor-level" data-monitor-level role="meter" aria-label="Monitor output level" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60"><span class="monitor-level-fill"></span></span>
+        <span class="monitor-volume-value" data-monitor-value>0 dB</span>
+      </div>
+      <span id="live-indicator" title="Applying changes…"></span>
+      <svg class="progress-ring" id="progress-ring" viewBox="0 0 64 64" style="display:none">
+        <circle class="ring-bg" cx="32" cy="32" r="28"/>
+        <circle class="ring-fill" id="progress-ring-fill" cx="32" cy="32" r="28" stroke-dasharray="175.93" stroke-dashoffset="175.93"/>
+      </svg>
+    </div>
+    <div id="preset-gesture" hidden>
+      <div class="param-row">
+        <label id="preset-gesture-label" for="preset-gesture-slider"></label>
+        <input type="range" id="preset-gesture-slider" min="0" max="100" step="1" aria-describedby="preset-gesture-hint">
+        <output class="value" id="preset-gesture-value" for="preset-gesture-slider"></output>
+      </div>
+      <div id="preset-gesture-hint"></div>
+    </div>
+    <div id="status" role="status">READY</div>
+    <section id="export-support" data-web-only aria-labelledby="export-support-title" hidden>
+      <h3 id="export-support-title">Enjoying what you made?</h3>
+      <p>I build Mantice independently. If it’s become part of your practice, a donation helps me keep it free and keep improving it.</p>
+      <div class="export-support-actions">
+        <a id="export-support-open" href="https://bassimatte.github.io/support/" target="_blank" rel="noopener">Support Mantice</a>
+        <button id="export-support-later" type="button">Maybe later</button>
+        <button id="export-support-optout" type="button">Don’t ask again</button>
+      </div>
+    </section>
+
+  </section>
+
   <!-- Visualizer -->
-  <div class="card" id="visualizer-card">
+  <div class="card" id="play-visualizer">
     <h2>Visualizer</h2>
     <div class="visualizer-container">
-      <canvas id="aurora-canvas"></canvas>
+      <canvas id="aurora-canvas" aria-label="Live audio visualization"></canvas>
       <canvas id="spectrum-canvas"></canvas>
     </div>
   </div>
 
   <!-- Layer Parameters -->
   <div class="card card-collapsible" id="layers-card">
-    <h2 style="margin:0">Layers</h2>
+    <h2 style="margin:0" tabindex="-1">Layers</h2>
     <!-- JI Tuning panel — sits above layer tabs -->
     <div id="tuning-panel">
       <div style="display:flex;align-items:center;gap:6px;">
@@ -3194,6 +3404,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
       </div>
       <div class="param-row"><label>Mix</label><input type="range" id="reverb-mix" min="0.0" max="1.0" step="0.05" value="0.30"><span class="value" id="reverb-mix-val">0.30</span></div>
       <div class="param-row"><label>Decay Trim</label><input type="range" id="reverb-decay-trim" min="0.1" max="1.0" step="0.05" value="1.00"><span class="value" id="reverb-decay-trim-val">1.00</span></div>
+      <div class="param-row" id="dsp-damping-row" data-web-only hidden><label for="dsp-damping">Damping</label><input type="range" id="dsp-damping" min="0" max="1" step="0.05" value="0.65"><output class="value" id="dsp-damping-value" for="dsp-damping">0.65</output></div>
       <div class="param-row"><label>Pre-Delay</label><input type="range" id="reverb-pre-delay" min="0" max="150" step="1" value="0"><span class="value" id="reverb-pre-delay-val">0 ms</span></div>
       <div class="param-row"><label>Mod Depth</label><input type="range" id="reverb-mod-depth" min="0" max="1" step="0.05" value="0"><span class="value" id="reverb-mod-depth-val">0.00</span></div>
     </div>
@@ -3385,7 +3596,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
 
   <!-- Morphing (Preset Journey) -->
   <div class="card card-collapsible collapsed" id="journey-card">
-    <h2>Morphing <span id="journey-duration-badge" style="font-size:10px;color:var(--accent);font-weight:normal;margin-left:4px"></span></h2>
+    <h2 tabindex="-1">Morphing <span id="journey-duration-badge" style="font-size:10px;color:var(--accent);font-weight:normal;margin-left:4px"></span></h2>
     <div id="journey-body"></div>
   </div>
 
@@ -3555,7 +3766,7 @@ const errorMonitor = (() => {
     });
     button.style.display = '';
     button.onclick = () => {
-      document.getElementById('settings-dropdown').classList.remove('open');
+      setHeaderPanel('settings-dropdown', false);
       if (!input.value) status.textContent = '';
       dialog.showModal();
     };
@@ -3639,17 +3850,21 @@ const errorMonitor = (() => {
   let zoomIdx = STEPS.indexOf(parseInt(localStorage.getItem('mantice-zoom')) || 110);
   if (zoomIdx < 0) zoomIdx = 4; // default 110%
 
+  const stackedLayout = matchMedia('(max-width: 768px)');
+
   function applyZoom() {
     const pct = STEPS[zoomIdx];
     document.body.style.zoom = pct + '%';
-    // Compensate body height so grid stays within physical viewport
-    document.body.style.height = (100 / (pct / 100)) + 'vh';
+    document.body.style.setProperty('--app-zoom', pct / 100);
+    // Keep the desktop grid at viewport height. Mobile scrolls a full-height document.
+    document.body.style.height = stackedLayout.matches ? 'auto' : (100 / (pct / 100)) + 'vh';
     localStorage.setItem('mantice-zoom', pct);
     const el = document.getElementById('zoom-pct-display');
     if (el) el.textContent = pct + '%';
   }
 
   applyZoom();
+  stackedLayout.addEventListener('change', applyZoom);
   document.addEventListener('keydown', (e) => {
     if (e.ctrlKey && (e.key === '=' || e.key === '+')) { e.preventDefault(); if (zoomIdx < STEPS.length - 1) { zoomIdx++; applyZoom(); } }
     if (e.ctrlKey && e.key === '-') { e.preventDefault(); if (zoomIdx > 0) { zoomIdx--; applyZoom(); } }
@@ -3827,14 +4042,21 @@ function initParamSliderUX() {
 // Set MANTICE_API_BASE to point to remote backend (e.g. "https://mantice-production.up.railway.app")
 // When null/empty, uses same origin (local mode)
 // Auto-detect GitHub Pages and point to production backend
-const MANTICE_API_BASE = window.MANTICE_API_BASE || (
+const pagesBuild = window.MANTICE_PAGES;
+const pagesBase = pagesBuild ? new URL('./', location.href).href : null;
+const pagesStorageKey = pagesBase ? 'mantice.pages.presets:' + new URL(pagesBase).pathname : null;
+let pagesSavedPresets = [];
+if (pagesBase) window.MANTICE_STATIC_BASE = pagesBase;
+let resolvePagesRoute;
+let pagesOperations;
+const MANTICE_API_BASE = pagesBuild ? '' : window.MANTICE_API_BASE || (
   (location.hostname.includes('github.io') || location.hostname.includes('githubusercontent.com'))
     ? 'https://mantice-production.up.railway.app'
     : ''
 );
 // Static hosting keeps workers on the page origin and data on the API origin.
 window.MANTICE_API_BASE = MANTICE_API_BASE;
-const IS_LOCAL_WEB_INTERFACE = !MANTICE_API_BASE &&
+const IS_LOCAL_WEB_INTERFACE = !pagesBuild && !MANTICE_API_BASE &&
   ['localhost', '127.0.0.1', '::1'].includes(location.hostname);
 
 // ── Privacy-safe product analytics ─────────────────────────────────────────
@@ -3981,6 +4203,7 @@ const SUPPORT_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 const SUPPORT_MAX_SHOWS_PER_YEAR = 2;
 let supportPlaybackStartedAt = 0;
 let supportPromptTimer = null;
+let inlineExportSupportEnabled = false;
 
 function supportPromptIsHosted() {
   return Boolean(MANTICE_API_BASE) && location.hostname === MANTICE_ANALYTICS_HOST &&
@@ -4000,7 +4223,7 @@ function defaultSupportState() {
 }
 
 function readSupportState() {
-  if (!supportPromptIsHosted()) return null;
+  if (!supportPromptIsHosted() && !inlineExportSupportEnabled) return null;
   try {
     const stored = JSON.parse(localStorage.getItem(MANTICE_SUPPORT_STATE_KEY) || '{}');
     const state = { ...defaultSupportState(), ...stored };
@@ -4050,17 +4273,20 @@ function finishSupportPlaybackMeter() {
   return elapsedMinutes;
 }
 
-function supportPromptCanShow(state) {
+function supportPromptCanShow(state, inline = false) {
   const now = Date.now();
   state.shownAt = state.shownAt.filter(timestamp => timestamp > now - SUPPORT_YEAR_MS);
-  return !state.optedOut &&
+  const firstInlineOffer = inline && state.shownAt.length === 0 && state.nextUnits === SUPPORT_INITIAL_UNITS;
+  const recentlyShown = inline && state.shownAt.some(timestamp => timestamp > now - SUPPORT_SNOOZE_MS);
+  return !state.optedOut && !recentlyShown &&
     now >= state.snoozeUntil &&
     now >= state.suppressUntil &&
-    state.units >= state.nextUnits &&
+    (firstInlineOffer || state.units >= state.nextUnits) &&
     state.shownAt.length < SUPPORT_MAX_SHOWS_PER_YEAR;
 }
 
 function closeSupportPrompt() {
+  $('export-support').hidden = true;
   const overlay = $('support-overlay');
   if (!overlay) return;
   overlay.classList.remove('open');
@@ -4070,14 +4296,21 @@ function closeSupportPrompt() {
 function showSupportPrompt(trigger) {
   const state = readSupportState();
   const overlay = $('support-overlay');
-  if (!state || !overlay || overlay.classList.contains('open') || !supportPromptCanShow(state)) return false;
+  const inline = trigger === 'render' && inlineExportSupportEnabled;
+  const inlinePrompt = $('export-support');
+  if (!state || !overlay || overlay.classList.contains('open') ||
+      !inlinePrompt.hidden || !supportPromptCanShow(state, inline)) return false;
   if (document.querySelector('.docs-overlay.open, .first-guide.open')) return false;
   state.shownAt.push(Date.now());
   if (!writeSupportState(state)) return false;
-  overlay.classList.add('open');
-  overlay.setAttribute('aria-hidden', 'false');
+  if (inline) {
+    inlinePrompt.hidden = false;
+  } else {
+    overlay.classList.add('open');
+    overlay.setAttribute('aria-hidden', 'false');
+    setTimeout(() => $('support-close')?.focus(), 0);
+  }
   trackUsage('support_prompt_shown', { trigger });
-  setTimeout(() => $('support-close')?.focus(), 0);
   return true;
 }
 
@@ -4094,7 +4327,9 @@ function maybeShowSupportPrompt(trigger = 'listening') {
 
 function deferSupportPrompt(action = 'later') {
   const overlay = $('support-overlay');
-  if (!overlay?.classList.contains('open')) return;
+  const inline = !$('export-support').hidden;
+  if (!inline && !overlay?.classList.contains('open')) return;
+  const restoreFocus = inline && $('export-support').contains(document.activeElement);
   const state = readSupportState();
   if (state) {
     if (action === 'opted_out') {
@@ -4109,6 +4344,7 @@ function deferSupportPrompt(action = 'later') {
   }
   trackUsage('support_action', { action });
   closeSupportPrompt();
+  if (restoreFocus) $('btn-files')?.focus({preventScroll:true});
 }
 
 function stopAudioAndMaybeSupport() {
@@ -4218,12 +4454,34 @@ function analyticsApiFailureReason(data) {
 }
 
 function apiUrl(path) {
+  if (pagesBuild) return pagesUrl(path)?.href || new URL('data/not-available', pagesBase).href;
   return MANTICE_API_BASE ? `${MANTICE_API_BASE}${path}` : path;
 }
 
+function pagesUrl(path) {
+  return resolvePagesRoute?.(path, pagesBase, pagesBuild.shareOrigin);
+}
+
 async function api(path, opts = {}) {
+  if (pagesBuild && opts.method === 'POST') {
+    pagesOperations ??= import('./browser-audio/pages-preset-client.mjs');
+    const {isPresetOperation, requestPreset} = await pagesOperations;
+    if (isPresetOperation(path, opts.method)) return requestPreset(path, opts.body);
+  }
+  if (pagesBuild && path.startsWith('/api/preset/load?')) {
+    const requested = new URL(path, pagesBase).searchParams.get('path');
+    const saved = pagesSavedPresets.find(entry => entry.path === requested);
+    if (saved) return {ok:true, params:structuredClone(saved.params), browser_live:structuredClone(saved.browser_live), saved:true};
+  }
+  if (pagesBuild && !pagesUrl(path)) {
+    return {ok:false, error:'This action is unavailable in the dev Pages preview.'};
+  }
   try {
     const res = await fetch(apiUrl(path), opts);
+    if (pagesBuild && res.status === 404 && path.startsWith('/api/load-shared?')) {
+      const {readFreshShared} = await import('./browser-audio/pages-shared.mjs');
+      return readFreshShared(new URL(path, pagesBase).searchParams.get('id'));
+    }
     if (path.includes('render') || path.includes('preview-audio')) return res;
     try { return await res.json(); }
     catch (e) { return { ok: false, error: `HTTP ${res.status}: ${res.statusText}` }; }
@@ -4244,6 +4502,14 @@ let backendOffline = false;   // true when backend is unreachable (GitHub Pages 
 async function loadPresetList() {
   const result = await api('/api/presets');
   allPresets = Array.isArray(result) ? result : [];
+  if (pagesBuild) {
+    try {
+      const entries = JSON.parse(localStorage.getItem(pagesStorageKey) || '[]');
+      pagesSavedPresets = Array.isArray(entries) ? entries : [];
+    } catch { pagesSavedPresets = []; }
+    localPresets = pagesSavedPresets;
+    allPresets.push(...pagesSavedPresets);
+  }
   backendOffline = !Array.isArray(result);
   
   // Render presets immediately with paths/IDs, don't wait for manifest
@@ -4252,8 +4518,8 @@ async function loadPresetList() {
   
   if (window.manticeVST3) return window.manticeHostRestore();
 
-  // Apply manifest names to community presets (non-blocking, updates in background)
-  (async () => {
+  // The static catalog already includes the names from the build branch.
+  if (!pagesBuild) (async () => {
     try {
       const manifestUrl = 'https://raw.githubusercontent.com/bassimatte/mantice/main/shared/manifest.json';
       const mRes = await fetch(manifestUrl);
@@ -4291,7 +4557,7 @@ async function loadPresetList() {
         const displayName = (!data.params.name || genericNames.includes(data.params.name))
           ? id.replace(/_\d{8}_[a-f0-9]+$/, '').replace(/_/g, ' ')
           : data.params.name;
-        sharedPresetEntry = { name: displayName, params: data.params };
+        sharedPresetEntry = { name: displayName, params: data.params, live: data.browser_live };
         currentSharedId = id;
         currentParams = data.params;
         currentPresetPath = null;
@@ -4299,6 +4565,9 @@ async function loadPresetList() {
         renderPresetList();
         applyParamsToUI(currentParams);
         markClean();
+        if (data.browser_live) {
+          browserPreset = {params:currentParams, path:null, live:data.browser_live, base:collectParams()};
+        }
         currentAnalyticsSource = 'community';
         trackUsage('preset_loaded', { source: 'community', category: 'community' });
         setStatus('🔗 Shared preset loaded: ' + displayName);
@@ -4326,9 +4595,8 @@ async function loadPresetList() {
 
   // Load default preset on first load
   if (allPresets.length && !currentParams) {
-    const isMobile = window.innerWidth <= 768;
-    const defaultName = 'Magnetic Tape';
-    const defaultPreset = allPresets.find(p => p.name === defaultName) || allPresets[0];
+    const featuredPreset = openTidalGlass && allPresets.find(p => isCollectionPreset(p.path, 'Tidal Glass'));
+    const defaultPreset = featuredPreset || allPresets.find(p => p.name === 'Magnetic Tape') || allPresets[0];
     loadPreset(
       defaultPreset.path,
       document.querySelector(`.preset-item[data-path="${defaultPreset.path}"]`),
@@ -4343,7 +4611,7 @@ function buildTagFilter() {
   const sorted = [...allTags].sort();
   const container = $('tag-filter');
   container.innerHTML = `<button class="tag-btn ${!activeTagFilter ? 'active' : ''}" data-tag="">ALL</button>` +
-    sorted.map(t => `<button class="tag-btn ${activeTagFilter === t ? 'active' : ''}" data-tag="${t}">${t}</button>`).join('');
+    sorted.map(t => `<button class="tag-btn ${activeTagFilter === t ? 'active' : ''}" data-tag="${escapeGalleryText(t)}">${escapeGalleryText(t)}</button>`).join('');
   container.querySelectorAll('.tag-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       activeTagFilter = btn.dataset.tag || null;
@@ -4378,15 +4646,24 @@ function renderPresetList() {
   }
 
   function renderOfficialSection(list) {
-    if (!list.length) return '';
+    const nightCrossing = MORPH_TEMPLATES.find(template => template.name === 'Night Crossing');
+    const hasNightCrossing = nightCrossing.scenes.every(scene =>
+      allPresets.some(preset => isCollectionPreset(preset.path, scene.name)));
+    if (!list.length && !hasNightCrossing) return '';
+
+    const morphing = hasNightCrossing ? `
+      <details class="preset-category" id="preset-category-morphing" open>
+        <summary>Morphing</summary>
+        <a class="preset-journey-link" id="night-crossing-journey" href="#journey-card">Night Crossing</a>
+      </details>` : '';
     const groups = groupByCategory(list);
     const inner = Object.entries(groups).map(([cat, items]) => `
       <details class="preset-category" open>
-        <summary>${cat}</summary>
-        ${items.map(p => `<div class="preset-item" data-path="${p.path}" title="${(p.tags||[]).join(', ')}">${p.name}</div>`).join('')}
-      </details>`).join('');
+        <summary>${escapeGalleryText(cat)}</summary>
+        ${items.map(p => `<div class="preset-item" data-path="${escapeGalleryText(p.path)}" title="${escapeGalleryText((p.tags||[]).join(', '))}">${escapeGalleryText(p.name)}</div>`).join('')}
+      </details>${cat === 'essentials' ? morphing : ''}`).join('');
     return `<details class="preset-source-section" open>
-      <summary class="preset-source-header">Official</summary>${inner}
+      <summary class="preset-source-header">Official</summary>${inner}${groups.essentials ? '' : morphing}
     </details>`;
   }
 
@@ -4396,13 +4673,13 @@ function renderPresetList() {
 
     // Ephemeral shared-link entry always goes in Online
     const ephemeralHtml = sharedPresetEntry
-      ? `<div class="preset-item preset-item-shared active" id="shared-entry-item">🔗 ${sharedPresetEntry.name}</div>`
+      ? `<div class="preset-item preset-item-shared active" id="shared-entry-item">🔗 ${escapeGalleryText(sharedPresetEntry.name)}</div>`
       : '';
     const onlineHtml = online.map(p =>
-      `<div class="preset-item" data-id="${p.id}" title="${escapeGalleryText(p.name)}">${escapeGalleryText(p.name)}</div>`
+      `<div class="preset-item" data-id="${escapeGalleryText(p.id)}" title="${escapeGalleryText(p.name)}">${escapeGalleryText(p.name)}</div>`
     ).join('');
     const localHtml = local.map(p =>
-      `<div class="preset-item" data-local-id="${p.localId}" title="${escapeGalleryText(p.name)}">📂 ${escapeGalleryText(p.name)}</div>`
+      `<div class="preset-item" data-local-id="${escapeGalleryText(p.localId)}" title="${escapeGalleryText(p.name)}">📂 ${escapeGalleryText(p.name)}</div>`
     ).join('');
 
     if (!ephemeralHtml && !onlineHtml && !localHtml) return '';
@@ -4452,6 +4729,9 @@ function renderPresetList() {
         
         applyParamsToUI(currentParams);
         markClean();
+        if (sharedPresetEntry.live) {
+          browserPreset = {params:currentParams, path:null, live:sharedPresetEntry.live, base:collectParams()};
+        }
         currentAnalyticsSource = 'community';
         trackUsage('preset_loaded', { source: 'community', category: 'community' });
         updateNowPlaying();
@@ -4461,6 +4741,7 @@ function renderPresetList() {
   }
 
   // Official presets — load via API path
+  $('night-crossing-journey')?.addEventListener('click', openNightCrossing);
   container.querySelectorAll('.preset-item[data-path]').forEach(el => {
     el.addEventListener('click', () => loadPreset(el.dataset.path, el));
   });
@@ -4475,6 +4756,7 @@ function renderPresetList() {
     el.addEventListener('click', () => {
       const entry = localPresets.find(p => p.localId === el.dataset.localId);
       if (!entry) return;
+      if (pagesBuild && entry.browser_live) return loadPreset(entry.path, el);
       document.querySelectorAll('.preset-item').forEach(e => e.classList.remove('active'));
       el.classList.add('active');
       currentParams = entry.params;
@@ -4497,6 +4779,169 @@ function renderPresetList() {
 }
 
 // ── Load a preset ───────────────────────────────────────────────────────────
+const FACTORY_PRESET_GESTURES = {
+  'Slow Beating Study': {
+    label: 'Beating',
+    hint: 'Move from a still tone to a slow pulse.',
+    layer: 'Detuned Pair',
+    type: 'subtractive',
+    fields: [['detune_cents', 0, 12]],
+  },
+  'Harmonic Lantern': {
+    label: 'Brightness',
+    hint: 'Sweep from a soft low D to a brighter layer of ringing FM overtones.',
+    layer: 'Lantern Overtones',
+    type: 'fm',
+    brightness: true,
+  },
+  'Tidal Glass': {
+    label: 'Motion',
+    hint: 'Move from a nearly frozen slice of bowed glass to a drifting cloud.',
+    layer: 'Bowed Glass Grains',
+    type: 'granular',
+    fields: [['position_chaos', 0, 0.6], ['scatter', 0.06, 0.66]],
+  },
+  'Copper Room': {
+    label: 'Distance',
+    hint: 'Open the dry metallic tone into plate reverb and octave shimmer.',
+  },
+};
+
+function isCollectionPreset(path, name) {
+  const file = 'presets/essentials/' + name + '.yaml';
+  return path === file || path?.endsWith('/' + file);
+}
+
+function signatureFieldIsEditable(layer, field) {
+  const automated = field === 'position' ? 'granular_position' : field;
+  return Number.isFinite(layer[field]) && !layer.automation?.[automated]?.enabled;
+}
+
+function signatureForPreset(params) {
+  const authored = Object.entries(FACTORY_PRESET_GESTURES)
+    .find(([name]) => isCollectionPreset(currentPresetPath, name))?.[1];
+  if (authored?.layer) {
+    const layer = params.layers.find(l => l.name === authored.layer && l.type === authored.type && !l.muted);
+    const keys = authored.brightness ? ['fm_index', 'volume_db'] : authored.fields.map(([key]) => key);
+    if (layer && keys.every(key => signatureFieldIsEditable(layer, key))) return {...authored, layer, curated:true};
+  } else if (authored && params.reverb?.enabled && !params.automation?.reverb_mix?.enabled &&
+      !params.automation?.shimmer_wet?.enabled) {
+    return authored;
+  }
+
+  const level = layer => (layer.amp_max ?? 0.05) * 10 ** ((layer.volume_db ?? 0) / 20);
+  const layers = params.layers.filter(layer => !layer.muted).sort((a, b) => level(b) - level(a));
+  for (const layer of layers) {
+    const choices = {
+      granular: [['Motion', 'Spread the grains across more of the sample.', 'scatter', 0, 1]],
+      wavetable: layer.wavetable_scan_rate > 0
+        ? [['Scan speed', 'Change how fast the sound moves through the wavetable.', 'wavetable_scan_rate', 0, 0.3]]
+        : [['Wave position', 'Move between shapes in the wavetable.', 'wavetable_position', 0, 1]],
+      subtractive: [['Cutoff', 'Sweep the layer’s filter.', 'filter_cutoff', 40, 8000, true],
+        ['Detune', 'Move the oscillators farther apart in pitch.', 'detune_cents', 0, 30]],
+      fm: [['FM depth', 'Shape the amount of modulation in this layer.', 'fm_index', 0, 3.2]],
+    }[layer.type] || [];
+    const choice = choices.find(([, , key]) => signatureFieldIsEditable(layer, key) &&
+      (key !== 'filter_cutoff' || ['lp', 'hp', 'bp'].includes(layer.filter_type)));
+    if (choice) {
+      const [label, hint, key, low, ceiling, log] = choice;
+      const high = Math.max(ceiling, layer[key]);
+      return {label, hint, layer, fields:[[key, low, high, log]]};
+    }
+  }
+  if (layers.length && params.reverb?.enabled && !params.automation?.reverb_mix?.enabled) {
+    return {label:'Space', hint:'Blend in more of the preset’s reverb.', global:'reverb', fields:[['mix', 0, 1]]};
+  }
+  const layer = layers.find(layer => signatureFieldIsEditable(layer, 'volume_db'));
+  if (layer) return {label:'Layer level', hint:'Adjust this layer’s level in the mix.', layer, fields:[['volume_db', -60, 6]]};
+  if (layers.length && !params.automation?.saturation?.enabled) {
+    return {label:'Drive', hint:'Add harmonics with the master drive.', global:'drive', fields:[['saturation', 0, 1]]};
+  }
+  return null;
+}
+
+function renderPresetGesture(params) {
+  const gesture = params && !_morphingActive() ? signatureForPreset(params) : null;
+  const card = $('preset-gesture');
+  const panel = $('play-panel');
+  if (gesture?.layer?.type) panel.dataset.engine = gesture.layer.type;
+  else delete panel.dataset.engine;
+  card.hidden = !gesture || (gesture.brightness && !dspTrialTools);
+  const slider = $('preset-gesture-slider');
+  slider.onchange = slider.oninput = null;
+  if (card.hidden) return;
+  const {layer, global, brightness} = gesture;
+  const target = layer ?? (global === 'reverb' ? params.reverb : global === 'drive' ? params : params.shimmer);
+  if (brightness) {
+    slider.value = Math.round(100 * dspTrialTools.lanternBrightnessPosition(layer.fm_index));
+  } else {
+    const [field, min, max, log] = gesture.fields?.[0] ?? ['wet', 0, 0.30];
+    const value = target[field];
+    const fraction = log ? Math.log(Math.max(min, value) / min) / Math.log(max / min) : (value - min) / (max - min);
+    slider.value = Math.round(100 * fraction);
+  }
+  $('preset-gesture-label').textContent = gesture.label;
+  $('preset-gesture-hint').textContent = layer && !gesture.curated
+    ? layer.name + ' · ' + gesture.hint : gesture.hint;
+
+  const displayValue = () => {
+    const percent = slider.value + '%';
+    $('preset-gesture-value').textContent = percent;
+    slider.style.setProperty('--gesture-level', percent);
+  };
+  slider.oninput = displayValue;
+  displayValue();
+
+  let gestureInProgress = false;
+  const setGlobal = (id, value) => {
+    $(id).value = value;
+    $(id.replace(/-slider$/, '') + '-val').textContent = value.toFixed(2);
+  };
+  const applyGesture = () => {
+    if (params !== currentParams || (layer && !currentParams.layers.includes(layer))) {
+      renderPresetGesture(currentParams);
+      return;
+    }
+    if (!gestureInProgress) pushUndo();
+    gestureInProgress = true;
+    const fraction = Number(slider.value) / 100;
+    if (brightness) {
+      Object.assign(layer, dspTrialTools.lanternBrightness(fraction));
+    } else if (layer) {
+      for (const [key, low, high, log] of gesture.fields) {
+        const value = log ? low * (high / low) ** fraction : low + fraction * (high - low);
+        layer[key] = Number(value.toFixed(4));
+      }
+    } else if (global === 'drive') {
+      params.saturation = Math.round(fraction * 20) / 20;
+      setGlobal('saturation-slider', params.saturation);
+    } else if (global === 'reverb') {
+      params.reverb.mix = Math.round(fraction * 20) / 20;
+      setGlobal('reverb-mix', params.reverb.mix);
+    } else {
+      params.reverb.mix = Math.round(1 + fraction * 10) / 20;
+      params.shimmer.wet = Math.round(fraction * 30) / 100;
+      setGlobal('reverb-mix', params.reverb.mix);
+      setGlobal('shimmer-wet', params.shimmer.wet);
+    }
+    markDirty();
+  };
+  const continuous = layer && (brightness || gesture.fields.every(([key]) =>
+    key === 'volume_db' || dspTrialTools?.canSlewGesture(layer, key)));
+  if (continuous && dspVariants.includes('gestures')) {
+    slider.oninput = () => {
+      displayValue();
+      applyGesture();
+      if (browserSession?.started) liveReload();
+    };
+  }
+  slider.onchange = () => {
+    applyGesture();
+    gestureInProgress = false;
+    if (layer && currentParams.layers[activeLayerIdx] === layer) showLayerParams(layer);
+  };
+}
+
 async function loadPreset(path, el, analyticsOptions = {}) {
   document.querySelectorAll('.preset-item').forEach(e => e.classList.remove('active'));
   if (el) el.classList.add('active');
@@ -4520,16 +4965,16 @@ async function loadPreset(path, el, analyticsOptions = {}) {
   markClean();
   const base = collectParams();
   browserPreset = data.browser_audio || data.browser_live ? {
-    id: data.browser_audio, live: data.browser_live, path, params: currentParams, base,
+    id: data.browser_audio, referenceSeed: data.browser_audio_seed, live: data.browser_live, path, params: currentParams, base,
     exportSignature: browserExportSignature(base),
   } : { path, params: currentParams, base, custom: true };
   undoStack.length = 0;
   redoStack.length = 0;
   const presetEntry = allPresets.find(preset => preset.path === path);
-  currentAnalyticsSource = 'official';
+  currentAnalyticsSource = data.saved ? 'local' : 'official';
   if (analyticsOptions.track !== false) {
     trackUsage('preset_loaded', {
-      source: 'official',
+      source: currentAnalyticsSource,
       category: analyticsCategory(presetEntry?.category),
     });
   }
@@ -4562,6 +5007,9 @@ async function loadCommunityPreset(id, el) {
   markClean();
   undoStack.length = 0;
   redoStack.length = 0;
+  if (data.browser_live) {
+    browserPreset = {params:currentParams, path:null, live:data.browser_live, base:collectParams()};
+  }
   currentAnalyticsSource = 'community';
   trackUsage('preset_loaded', { source: 'community', category: 'community' });
   updateNowPlaying();
@@ -5061,6 +5509,7 @@ function buildLayerTabs(layers) {
     });
   });
   showLayerParams(layers[activeLayerIdx]);
+  if (currentParams?.layers === layers) renderPresetGesture(currentParams);
 }
 
 function doAddLayer() {
@@ -5991,12 +6440,16 @@ function showLayerParams(layer) {
     fetch(apiUrl('/api/samples')).then(r => r.json()).then(data => {
       const sel = $('lp-source');
       if (!sel) return;
-      sel.innerHTML = (data.samples || []).map(s => {
-        const file = s.file || s;
-        const label = s.label || file;
-        const selected = file === (layer.source || 'singing_bowl.ogg') ? 'selected' : '';
-        return `<option value="${escapeGalleryText(file)}" ${selected}>${escapeGalleryText(label)}</option>`;
-      }).join('');
+      const activeSource = layer.source || 'singing_bowl.ogg';
+      const options = (data.samples || []).map(sample => {
+        const file = sample.file || sample;
+        return new Option(sample.label || file, file, false, file === activeSource);
+      });
+      if (pagesBuild && activeSource.startsWith('freesound_cache/browser-') &&
+          !options.some(option=>option.value===activeSource)) {
+        options.push(new Option('Saved Freesound preview', activeSource, false, true));
+      }
+      sel.replaceChildren(...options);
       updateGranularScope();
     }).catch(() => {});
     const sourceSel = $('lp-source');
@@ -6050,25 +6503,45 @@ function showLayerParams(layer) {
       });
     }
 
+    if (pagesBuild && fsPanel) {
+      const label = document.createElement('label');
+      label.textContent = 'Freesound API token for this session ';
+      const credential = document.createElement('input');
+      credential.type = 'password';
+      credential.autocomplete = 'off';
+      credential.addEventListener('change', async () => {
+        const {setFreesoundToken} = await import('./browser-audio/pages-freesound.mjs');
+        setFreesoundToken(credential.value);
+      });
+      label.append(credential);
+      fsPanel.prepend(label);
+    }
+
     async function runFreesoundSearch() {
       const q = fsQueryEl?.value?.trim();
       if (!q) return;
       fsStatus.textContent = 'Searching…';
       fsResults.innerHTML = '';
       try {
-        const res = await fetch(apiUrl(`/api/freesound/search?q=${encodeURIComponent(q)}&page_size=10`));
-        if (!res.ok) { fsStatus.textContent = `Server error ${res.status}`; return; }
-        const data = await res.json();
+        let data;
+        if (pagesBuild) {
+          const {searchFreesound} = await import('./browser-audio/pages-freesound.mjs');
+          data = await searchFreesound(q);
+        } else {
+          const res = await fetch(apiUrl(`/api/freesound/search?q=${encodeURIComponent(q)}&page_size=10`));
+          if (!res.ok) { fsStatus.textContent = `Server error ${res.status}`; return; }
+          data = await res.json();
+        }
         if (!data.ok) { fsStatus.textContent = `Error: ${data.error || 'unknown'}`; return; }
         if (!data.results?.length) { fsStatus.textContent = 'No CC0 results.'; return; }
         fsStatus.textContent = `${data.results.length} results (CC0):`;
         fsResults.innerHTML = data.results.map(r => `
-          <div data-fs-id="${r.id}" style="display:flex; align-items:center; gap:4px; padding:2px 4px; background:var(--bg); border-radius:3px; font-size:9px; color:var(--text-lcd);">
-            <button class="fs-preview-btn" data-url="${r.preview_url}" style="background:transparent; border:1px solid var(--border); color:var(--accent); padding:2px 5px; font-size:10px; cursor:pointer; border-radius:2px; flex-shrink:0;" title="Preview">▶</button>
-            <span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${r.name} by ${r.username}">${r.name}</span>
+          <div data-fs-id="${escapeGalleryText(r.id)}" style="display:flex; align-items:center; gap:4px; padding:2px 4px; background:var(--bg); border-radius:3px; font-size:9px; color:var(--text-lcd);">
+            <button class="fs-preview-btn" data-url="${escapeGalleryText(r.preview_url)}" style="background:transparent; border:1px solid var(--border); color:var(--accent); padding:2px 5px; font-size:10px; cursor:pointer; border-radius:2px; flex-shrink:0;" title="Preview">▶</button>
+            <span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeGalleryText(r.name)} by ${escapeGalleryText(r.username)}">${escapeGalleryText(r.name)}</span>
             <a href="https://freesound.org/sounds/${r.id}/" target="_blank" rel="noopener" style="color:var(--muted); flex-shrink:0; text-decoration:none;" title="Open on Freesound">🔗</a>
             <span style="color:var(--muted); flex-shrink:0;">${r.duration}s</span>
-            <button class="fs-use-btn" data-id="${r.id}" data-url="${r.preview_url}" data-name="${r.name.replace(/"/g,'')}" data-user="${r.username}" style="background:var(--accent); border:none; color:var(--ink-on-color); padding:2px 6px; font-size:10px; cursor:pointer; border-radius:2px; font-weight:bold;" title="Use in layer">✓</button>
+            <button class="fs-use-btn" data-id="${escapeGalleryText(r.id)}" data-url="${escapeGalleryText(r.preview_url)}" data-name="${escapeGalleryText(r.name)}" data-user="${escapeGalleryText(r.username)}" style="background:var(--accent); border:none; color:var(--ink-on-color); padding:2px 6px; font-size:10px; cursor:pointer; border-radius:2px; font-weight:bold;" title="Use in layer">✓</button>
           </div>`).join('');
 
         // Preview buttons
@@ -6090,13 +6563,19 @@ function showLayerParams(layer) {
             btn.textContent = '⏳';
             btn.disabled = true;
             try {
-              const cacheRes = await fetch(apiUrl('/api/freesound/cache'), {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({ id: btn.dataset.id, preview_url: btn.dataset.url,
-                                       name: btn.dataset.name, username: btn.dataset.user })
-              });
-              const cacheData = await cacheRes.json();
+              let cacheData;
+              if (pagesBuild) {
+                const {cacheFreesound} = await import('./browser-audio/pages-freesound.mjs');
+                cacheData = await cacheFreesound({id:btn.dataset.id,preview_url:btn.dataset.url,name:btn.dataset.name});
+              } else {
+                const cacheRes = await fetch(apiUrl('/api/freesound/cache'), {
+                  method: 'POST',
+                  headers: {'Content-Type': 'application/json'},
+                  body: JSON.stringify({ id: btn.dataset.id, preview_url: btn.dataset.url,
+                                         name: btn.dataset.name, username: btn.dataset.user })
+                });
+                cacheData = await cacheRes.json();
+              }
               if (!cacheData.ok) { btn.textContent = '✗'; return; }
               const newFile = cacheData.filename;
               const newLabel = cacheData.label || `FS: ${btn.dataset.name}`;
@@ -6141,8 +6620,14 @@ function showLayerParams(layer) {
       fsStatus.textContent = `Loading sound #${soundId}…`;
       if (fsUrlLoadBtn) { fsUrlLoadBtn.textContent = '⏳'; fsUrlLoadBtn.disabled = true; }
       try {
-        const res = await fetch(apiUrl(`/api/freesound/load_by_id?id=${soundId}`));
-        const data = await res.json();
+        let data;
+        if (pagesBuild) {
+          const {loadFreesound} = await import('./browser-audio/pages-freesound.mjs');
+          data = await loadFreesound(soundId);
+        } else {
+          const res = await fetch(apiUrl(`/api/freesound/load_by_id?id=${soundId}`));
+          data = await res.json();
+        }
         if (!data.ok) { fsStatus.textContent = `Error: ${data.error || 'unknown'}`; return; }
         const sel3 = $('lp-source');
         if (sel3) {
@@ -6383,18 +6868,24 @@ function showLayerParams(layer) {
       status.textContent = 'Importing…';
       let failureReason = 'network';
       try {
-        const safeName = file.name.replace(/[^A-Za-z0-9_.-]/g, '_');
-        const response = await fetch(apiUrl('/api/wavetables/import'), {
-          method: 'POST', headers: { 'Content-Type': 'audio/wav', 'X-Filename': safeName }, body: file,
-        });
-        failureReason = 'decode';
-        const responseText = await response.text();
-        let data = {};
-        try { data = responseText ? JSON.parse(responseText) : {}; } catch (_) {}
-        if (!response.ok || !data.ok) {
-          failureReason = response.status >= 500 || response.status === 404 ? 'server' : 'unsupported';
-          if (response.status === 404) throw new Error('Import API unavailable — restart the local Mantice server');
-          throw new Error(data.error || data.detail || responseText || `Import failed (HTTP ${response.status})`);
+        let data;
+        if (pagesBuild) {
+          const {importLocalTable} = await import('./browser-audio/pages-local-wavetable.mjs');
+          data = await importLocalTable(file);
+        } else {
+          const safeName = file.name.replace(/[^A-Za-z0-9_.-]/g, '_');
+          const response = await fetch(apiUrl('/api/wavetables/import'), {
+            method: 'POST', headers: { 'Content-Type': 'audio/wav', 'X-Filename': safeName }, body: file,
+          });
+          failureReason = 'decode';
+          const responseText = await response.text();
+          data = {};
+          try { data = responseText ? JSON.parse(responseText) : {}; } catch (_) {}
+          if (!response.ok || !data.ok) {
+            failureReason = response.status >= 500 || response.status === 404 ? 'server' : 'unsupported';
+            if (response.status === 404) throw new Error('Import API unavailable — restart the local Mantice server');
+            throw new Error(data.error || data.detail || responseText || `Import failed (HTTP ${response.status})`);
+          }
         }
         pushUndo();
         const target = currentParams.layers[activeLayerIdx];
@@ -6571,6 +7062,7 @@ function setToggle(id, state) {
   const el = $(id);
   el.classList.toggle('on', state);
   el.dataset.state = state ? '1' : '0';
+  if (el.hasAttribute('aria-pressed')) el.setAttribute('aria-pressed', String(Boolean(state)));
 }
 
 function initToggle(id, onChange) {
@@ -6934,6 +7426,13 @@ function drawOneRibbon(ctx, W, H, baseY, amp, color, bandIdx, numBands, speed, f
   ctx.restore();
 }
 
+const STUDIO_RIBBONS = {
+  fm: [[156, 133, 97], [220, 191, 148]],
+  subtractive: [[104, 144, 96], [184, 209, 157]],
+  granular: [[101, 151, 145], [151, 216, 199]],
+  wavetable: [[111, 143, 166], [177, 206, 232]],
+};
+
 function sizeVisualizerCanvas(canvas) {
   const scale = window.devicePixelRatio || 1;
   const width = Math.round(canvas.clientWidth * scale);
@@ -6965,10 +7464,11 @@ function paintAurora(freqData, sr, fftSize, elapsed = 1 / 60) {
   globalAmp = globalAmp / (bufLen * 255);
 
   // Draw global ribbon first (background, wide, dim)
-  drawOneRibbon(ctx, W, H, H * 0.5, globalAmp * 0.8, AURORA_GLOBAL_COLOR, 99, numLayers + 1, 0.2, 0.8);
+  drawOneRibbon(ctx, W, H, H * 0.5, globalAmp * 0.8, [58, 122, 114], 99, numLayers + 1, 0.2, 0.8);
 
   // Draw per-layer ribbons
   if (numLayers > 0) {
+    const palette = STUDIO_RIBBONS[$('play-panel').dataset.engine] || STUDIO_RIBBONS.granular;
     const spacing = 0.75 / (numLayers + 1);
     for (let idx = 0; idx < numLayers; idx++) {
       const layer = layers[idx];
@@ -6976,7 +7476,7 @@ function paintAurora(freqData, sr, fftSize, elapsed = 1 / 60) {
       const baseY = H * (0.12 + (idx + 1) * spacing);
       const speed = 0.35 + idx * 0.12;
       const freq = 1.2 + idx * 0.25;
-      drawOneRibbon(ctx, W, H, baseY, amp, layer.color, idx, numLayers, speed, freq);
+      drawOneRibbon(ctx, W, H, baseY, amp, palette[idx % palette.length], idx, numLayers, speed, freq);
     }
   }
 }
@@ -7207,13 +7707,20 @@ const _waveformCache = new Map(); // source filename → Float32Array (downsampl
 async function _loadWaveform(source) {
   if (_waveformCache.has(source)) return _waveformCache.get(source);
   try {
-    const url = apiUrl('/samples/' + source.split('/').map(encodeURIComponent).join('/'));
-    const resp = await fetch(url);
-    if (!resp.ok) return null;
-    const buf = await resp.arrayBuffer();
-    const actx = new (window.AudioContext || window.webkitAudioContext)();
-    const decoded = await actx.decodeAudioData(buf);
-    actx.close();
+    let buf;
+    if (pagesBuild && source.startsWith('freesound_cache/browser-')) {
+      const {readFreesoundSample} = await import('./browser-audio/pages-freesound.mjs');
+      const sample = await readFreesoundSample(source);
+      if (!sample) return null;
+      buf = await sample.arrayBuffer();
+    } else {
+      const url = apiUrl('/samples/' + source.split('/').map(encodeURIComponent).join('/'));
+      const resp = await fetch(url);
+      if (!resp.ok) return null;
+      buf = await resp.arrayBuffer();
+    }
+    const decoder = new OfflineAudioContext(1,1,44100);
+    const decoded = await decoder.decodeAudioData(buf);
     // Downsample to 512 points for drawing
     const raw = decoded.getChannelData(0);
     const pts = 512;
@@ -7361,6 +7868,12 @@ let _wavetableScopeAnimation = 0;
 async function _loadWavetableScope(source, frameSize) {
   const key = `${source}:${frameSize}`;
   if (_wavetableScopeCache.has(key)) return _wavetableScopeCache.get(key);
+  if (pagesBuild && source.startsWith('wavetables/local/')) {
+    const {localTableScope} = await import('./browser-audio/pages-local-wavetable.mjs');
+    const data = await localTableScope(source, frameSize);
+    _wavetableScopeCache.set(key, data);
+    return data;
+  }
   const url = apiUrl(`/api/wavetables/inspect?source=${encodeURIComponent(source)}&frame_size=${frameSize}&points=128`);
   const response = await fetch(url);
   const data = await response.json();
@@ -7910,8 +8423,13 @@ let streamingCtx = null;
 let isStreaming = false;
 let currentSeed = 42;
 let browserPreset = null;
+let appVersion;
 let browserSession = null;
 let browserCustomSeed = false;
+const requestedDspTrial = new URLSearchParams(location.search).get('dsp');
+let appDsp;
+let dspVariants = [];
+let dspTrialTools;
 // Share only metadata between auditions and the editor. Never retain decoded audio here.
 const browserConfigCache = new Map();
 function browserCustomConfig(params) {
@@ -7970,7 +8488,7 @@ const browserEditChoices = {
   filter_type: ['off', 'lp', 'hp', 'bp', 'comb'], filter_lfo_shape: ['sine', 'triangle', 'square'],
 };
 
-function browserVoicePlan(params, selected = browserPreset, forExport = false) {
+function browserVoicePlan(params, selected = browserPreset, forExport = false, oversampledDrive = false, variants = []) {
   const { base, live, id } = selected;
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const inRange = (v, [min, max, integer]) => Number.isFinite(v) && v >= min && v <= max && (!integer || Number.isInteger(v));
@@ -8044,7 +8562,7 @@ function browserVoicePlan(params, selected = browserPreset, forExport = false) {
         target.quadrant = value.quadrant;
         target.trajectory_x = value.trajectory_x;
       } else return null;
-      changes.push([i, key, value]);
+      if (!(variants.includes('gestures') && dspTrialTools.canSlewGesture(layer, key))) changes.push([i, key, value]);
     }
     if (target?.type === 'granular') {
       config.initial.layers[i].pitchRatio *= target.root / live.preset.layers[i].root *
@@ -8052,17 +8570,37 @@ function browserVoicePlan(params, selected = browserPreset, forExport = false) {
     }
     if (target && target.filter_type !== 'formant') delete config.initial.layers[i].formants;
   }
+  if (variants.includes('gestures') && config) {
+    for (const [i, layer] of params.layers.entries()) {
+      for (const key of Object.keys(dspTrialTools.GESTURE_FIELDS)) {
+        if (dspTrialTools.canSlewGesture(layer, key)) mix[i][key] = layer[key];
+      }
+    }
+  }
   // Keep the calibrated pilot and its in-place filter ramps for simple tone edits.
-  if (!forExport && id && changes.every(([, field]) => typeof field === 'string' && field.startsWith('filter_')) &&
+  if (!variants.some(name => name !== 'journey') && !forExport && id && changes.every(([, field]) => typeof field === 'string' && field.startsWith('filter_')) &&
       mix.every(c => ['off', 'lp', 'hp'].includes(c.filter_type))) {
+    const preset = config?.preset;
+    if (oversampledDrive && (preset?.saturation > 0 || preset?.automation?.saturation?.enabled)) {
+      return { key: '[]', config, mix, referenceSeed: selected.referenceSeed };
+    }
     return { key: '[]', config: null, mix };
   }
-  return { key: JSON.stringify(changes), config, mix };
+  return {
+    key: JSON.stringify(changes), config, mix,
+    referenceSeed: variants.length && !changes.length ? selected.referenceSeed : undefined,
+  };
 }
 
 function currentBrowserPlan(params) {
   if (!browserPreset || browserPreset.params !== currentParams || browserPreset.path !== currentPresetPath) return null;
-  return browserVoicePlan(params);
+  const variants = browserSession?.variants ?? [];
+  const plan = browserVoicePlan(params, browserPreset, false, browserSession?.oversampledDrive, variants);
+  if (plan && variants.includes('reverb')) {
+    plan.damping = $('dsp-damping').valueAsNumber;
+    plan.key += '/damping:' + plan.damping;
+  }
+  return plan;
 }
 
 function eligibleBrowserPreset(params = collectParams()) {
@@ -8226,9 +8764,10 @@ async function doBrowserPreview(preset, requestedSeed) {
         : 'Browser Audio paused — press Play to resume');
     };
     context.addEventListener('statechange', showState);
-    const [module, , config] = await Promise.all([
+    const [module, , config, version, variants] = await Promise.all([
       import('./browser-audio/playback.mjs'), context.resume(),
       preset.custom && !preset.live ? browserCustomConfig(preset.base) : preset.live,
+      appVersion, appDsp,
     ]);
     if (!active()) return;
     if (preset.custom) {
@@ -8236,12 +8775,15 @@ async function doBrowserPreview(preset, requestedSeed) {
       preset.live = config;
     }
 
+    session.variants = variants;
+    session.oversampledDrive = version?.liveMasterDrive === "4x";
     const initialPlan = currentBrowserPlan(collectParams());
     function started() {
       if (!active() || session.started) return;
       currentSeed = session.voice.seed;
       preset.playedSeed = currentSeed;
-      preset.playedReference = requestedSeed === undefined && !initialPlan?.config;
+      preset.playedReference = requestedSeed === undefined &&
+        (!initialPlan?.config || Number.isInteger(initialPlan.referenceSeed));
       session.started = true;
       clearTimeout(session.timer);
       setLiveIndicator(false);
@@ -8259,7 +8801,7 @@ async function doBrowserPreview(preset, requestedSeed) {
     }
     session.voice = module.createEditableVoice(context, preset.id, analyser, {
       active, failed: failPlayback, started, meters, crossfade: () => Number($('live-xfade').value),
-    }, requestedSeed);
+    }, requestedSeed ?? initialPlan?.referenceSeed, {oversampledDrive: session.oversampledDrive, variants: session.variants});
     session.voice.update(initialPlan);
     if (!active()) return;
 
@@ -8353,7 +8895,8 @@ async function doRender() {
       trackUsage('render_completed', {format:fmt, quality:hires ? 'hires' : 'standard',
         duration:analyticsDuration(duration), normalized:settings.normalize_loudness ? 'on' : 'off', engine:'browser'});
       addSupportUnits((duration / 60) * (hires ? 2 : 1));
-      maybeShowSupportPrompt('render');
+      if (inlineExportSupportEnabled) showSupportPrompt('render');
+      else maybeShowSupportPrompt('render');
       return;
     } catch (error) {
       if (browserRender.signal.aborted) {
@@ -8374,12 +8917,12 @@ async function doRender() {
 
 function openRenderInfo() {
   if (IS_LOCAL_WEB_INTERFACE) {
-    $('files-dropdown').classList.remove('open');
+    setHeaderPanel('files-dropdown', false);
     doRender();
     return;
   }
   if ($('first-guide').classList.contains('open')) closeFirstGuide(true);
-  $('files-dropdown').classList.remove('open');
+  setHeaderPanel('files-dropdown', false);
   $('render-info-overlay').classList.add('open');
 }
 
@@ -8921,7 +9464,7 @@ async function doSharePreset() {
   }
 
   // Unmodified official preset → direct #preset= link (no backend call, no copy)
-  if (currentPresetPath && isClean) {
+  if (currentPresetPath && isClean && !pagesSavedPresets.some(saved => saved.path === currentPresetPath)) {
     const shareUrl = window.location.origin + window.location.pathname + '#preset=' + encodeURIComponent(currentPresetPath);
     try {
       await navigator.clipboard.writeText(shareUrl);
@@ -8938,6 +9481,10 @@ async function doSharePreset() {
 
   // Modified or generated preset → upload as new shared preset
   const params = collectParams();
+  if (pagesBuild && params.layers.some(layer => layer.type === 'granular' && layer.source?.startsWith('freesound_cache/browser-'))) {
+    setStatus('Choose a bundled sample before publishing a preset with browser-only Freesound audio.');
+    return;
+  }
   const nameSuggestion = await api('/api/share-name-suggestion?name=' + encodeURIComponent(params.name || ''));
   let sharedPresetName = prompt(
     nameSuggestion?.collision
@@ -8978,12 +9525,22 @@ async function doSharePreset() {
   let shareFailureReason = 'network';
   try {
     const parentId = currentSharedId || null;
+    const browserWavetables = {};
+    if (pagesBuild) {
+      const sources = [...new Set(params.layers.filter(layer=>layer.type==='wavetable' &&
+        layer.wavetable_source?.startsWith('wavetables/local/')).map(layer=>layer.wavetable_source))];
+      if (sources.length > 4) throw Error('Share up to four private wavetables at once.');
+      if (sources.length) {
+        const {encodeSharedTable} = await import('./browser-audio/pages-local-wavetable.mjs');
+        for (const source of sources) browserWavetables[source] = await encodeSharedTable(source);
+      }
+    }
     let data;
     while (true) {
       data = await api('/api/share', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ params, name: sharedPresetName, author: username, parent_id: parentId })
+        body: JSON.stringify({ params, name: sharedPresetName, author: username, parent_id: parentId, browser_wavetables: browserWavetables })
       });
       if (data?.code !== 'duplicate_name') break;
       const replacement = prompt(
@@ -9007,6 +9564,10 @@ async function doSharePreset() {
       return; 
     }
     currentSharedId = data.id;
+    if (pagesBuild) {
+      const {forgetManifest} = await import('./browser-audio/pages-shared.mjs');
+      forgetManifest();
+    }
     savedParamsSnapshot = JSON.stringify(collectParams()); // now "clean" relative to this share
     // Immediately inject into allPresets so it appears in Community sidebar without reload
     // Use the preset name from the manifest, not derived from ID
@@ -9032,7 +9593,13 @@ async function doSharePreset() {
       mode: 'new_upload',
       source: ['generator', 'mutation'].includes(currentAnalyticsSource) ? 'generated' : 'edited',
     });
-    setStatus('🔗 Link copied! — #shared=' + data.id);
+    if (pagesBuild && data.link_ready === false) {
+      setStatus('Preset saved. The browser link could not be published.');
+    } else if (data.gallery_indexed === false) {
+      setStatus('Link copied. The public gallery could not be updated.');
+    } else {
+      setStatus('🔗 Link copied! — #shared=' + data.id);
+    }
   } catch (e) {
     trackUsage('workflow_failed', { workflow: 'share', reason: shareFailureReason });
     setStatus('Share error: ' + e.message);
@@ -9120,13 +9687,13 @@ async function stopGalleryAudition() {
   if (preset) setGalleryAuditionButtons(preset, 'idle');
 }
 
-async function startBrowserAudition(session, params, seed, duration) {
+async function startBrowserAudition(session, params, seed, duration, compiledConfig) {
   const { context } = session;
   if (!context.audioWorklet) return false;
   const active = () => galleryAudition === session;
   try {
-    const [module, config] = await Promise.all([
-      import('./browser-audio/playback.mjs'), browserCustomConfig(params),
+    const [module, config, version, variants] = await Promise.all([
+      import('./browser-audio/playback.mjs'), compiledConfig || browserCustomConfig(params), appVersion, appDsp,
     ]);
     if (!active() || !config) return false;
     const output = context.createGain();
@@ -9152,7 +9719,8 @@ async function startBrowserAudition(session, params, seed, duration) {
         output.gain.linearRampToValueAtTime(0, end);
         resolve(true);
       };
-      const voice = module.createEditableVoice(context, null, output, { active, started, failed }, seed);
+      const voice = module.createEditableVoice(context, null, output, { active, started, failed }, seed,
+        {oversampledDrive: version?.liveMasterDrive === "4x", variants});
       session.cancel = () => { voice.stop(); resolve(false); };
       voice.update({ key: 'audition', config, mix: browserLayerMix(params) });
     });
@@ -9174,12 +9742,13 @@ async function auditionGalleryPreset(preset) {
   setGalleryAuditionButtons(preset, 'loading');
   try {
     await context.resume();
-    const loadedParams = preset.params || (await api('/api/load-shared?id=' + encodeURIComponent(preset.id)))?.params;
+    const loaded = preset.params ? {params:preset.params} : await api('/api/load-shared?id=' + encodeURIComponent(preset.id));
+    const loadedParams = loaded?.params;
     if (!loadedParams) throw new Error('Preset unavailable');
     if (galleryAudition !== session) return;
     const seed = preset.previewSeed ?? galleryHash(preset.id) % 99999;
     let duration = preset.previewSeconds || 8;
-    const local = await startBrowserAudition(session, loadedParams, seed, duration);
+    const local = await startBrowserAudition(session, loadedParams, seed, duration, loaded.browser_live);
     if (galleryAudition !== session) return;
     if (!local) throw Error('Unsupported browser settings or audio unavailable.');
     const startedAt = context.currentTime;
@@ -9196,7 +9765,7 @@ async function auditionGalleryPreset(preset) {
     if (!preset.isCandidate) {
       preset.plays = Number(preset.plays || 0) + 1;
       syncGalleryPlayCounts(preset);
-      api('/api/gallery/play', {
+      if (!pagesBuild) api('/api/gallery/play', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: preset.id })
       }).then(data => { if (data?.ok) { preset.plays = data.plays; syncGalleryPlayCounts(preset); } }).catch(() => {});
     }
@@ -9447,15 +10016,22 @@ function openGalleryDetail(preset, card) {
 
 async function openGallery() {
   $('gallery-overlay').classList.add('open');
-  $('files-dropdown').classList.remove('open');
+  closeHeaderPanels();
   if (window.manticeVST3) return window.manticeHostGallery();
   trackUsage('gallery_opened', { sort: gallerySort });
   
-  // Fetch once, but retain optimistic shares that GitHub may not expose yet.
-  if (!galleryLoaded) {
+  // A Pages snapshot is available even when GitHub is down.
+  if (!galleryLoaded || pagesBuild) {
     try {
       const data = await api('/api/gallery');
       if (data.ok && Array.isArray(data.presets)) {
+        if (pagesBuild) {
+          const {freshGallery} = await import('./browser-audio/pages-shared.mjs');
+          const latest = await freshGallery();
+          const byId = new Map(data.presets.map(entry => [entry.id, entry]));
+          for (const entry of latest) byId.set(entry.id, {...byId.get(entry.id), ...entry});
+          data.presets = [...byId.values()];
+        }
         const remoteIds = new Set(data.presets.map(preset => preset.id));
         const optimistic = galleryPresets.filter(preset => !remoteIds.has(preset.id));
         const localById = new Map(galleryPresets.map(preset => [preset.id, preset]));
@@ -9622,13 +10198,20 @@ async function doExportPreset() {
   if (!currentParams) { setStatus('No preset loaded'); return; }
   setStatus('Exporting...');
   try {
-    const res = await fetch(apiUrl('/api/export-preset'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ params: currentParams }),
-    });
-    if (!res.ok) { setStatus('Export failed'); return; }
-    const blob = await res.blob();
+    const options = {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ params: pagesBuild ? collectParams() : currentParams }),
+    };
+    let blob;
+    if (pagesBuild) {
+      const data = await api('/api/export-preset', options);
+      if (!data.ok) throw Error(data.error);
+      blob = new Blob([data.yaml], {type:'application/x-yaml'});
+    } else {
+      const res = await fetch(apiUrl('/api/export-preset'), options);
+      if (!res.ok) throw Error('Could not export preset');
+      blob = await res.blob();
+    }
     const name = currentParams.name || 'preset';
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -9667,6 +10250,45 @@ async function doSavePreset() {
   });
 }
 
+async function savePagesPreset(name, path) {
+  const original = currentParams;
+  const values = collectParams();
+  const plan = browserPreset?.live && browserVoicePlan(values, browserPreset, true);
+  const compiled = plan?.config || await browserCustomConfig(values);
+  if (currentParams !== original) return false;
+  if (!compiled) {
+    setStatus('This edit needs browser configuration support before it can be saved here.');
+    return false;
+  }
+  const id = path ? path.split('/').at(-1) : crypto.randomUUID();
+  const savedPath = 'local-presets/' + id;
+  values.name = name;
+  const savedConfig = structuredClone(compiled);
+  savedConfig.preset.meta.name = name;
+  const entry = {localId:id, path:savedPath, name, source:'local', category:'local', tags:[],
+    params:values, browser_live:savedConfig};
+  const next = [...pagesSavedPresets.filter(saved => saved.path !== savedPath), entry];
+  try {
+    localStorage.setItem(pagesStorageKey, JSON.stringify(next));
+  } catch {
+    setStatus('Could not save this preset. Browser storage may be full or unavailable.');
+    return false;
+  }
+  pagesSavedPresets = next;
+  localPresets = next;
+  allPresets = allPresets.filter(saved => saved.path !== savedPath).concat(entry);
+  currentPresetPath = savedPath;
+  currentSharedId = null;
+  currentParams.name = name;
+  currentAnalyticsSource = 'local';
+  browserPreset = {params:currentParams, path:savedPath, base:collectParams(), live:entry.browser_live};
+  markClean();
+  updateNowPlaying(name);
+  renderPresetList();
+  setStatus(`Saved in this browser: ${name}`);
+  return true;
+}
+
 async function _doSavePresetConfirmed() {
   setStatus('Saving...');
   try {
@@ -9702,7 +10324,7 @@ function doSaveAs() {
       <h3 style="margin:0 0 16px; color:var(--cyan);">Save As New Preset</h3>
       <label style="display:block; margin-bottom:12px;">
         <span style="color:var(--text-dim); font-size:12px;">Name</span>
-        <input type="text" id="saveas-name" value="${currentName}" 
+        <input type="text" id="saveas-name" value="${escapeGalleryText(currentName)}"
                style="width:100%; padding:6px 10px; background:var(--bg-dark); border:1px solid var(--border); color:var(--text); border-radius:4px; margin-top:4px;">
       </label>
       <label style="display:block; margin-bottom:16px;">
@@ -9729,6 +10351,10 @@ function doSaveAs() {
     const name = overlay.querySelector('#saveas-name').value.trim();
     const category = overlay.querySelector('#saveas-category').value;
     if (!name) { setStatus('Name required'); return; }
+    if (pagesBuild) {
+      if (await savePagesPreset(name)) overlay.remove();
+      return;
+    }
 
     const slug = name.replace(/[^a-zA-Z0-9 \-_]/g, '').trim().replace(/\s+/g, ' ');
     const newPath = `presets/${category}/${slug}.yaml`;
@@ -9781,14 +10407,8 @@ async function doDeletePreset() {}
 
 // ── Status ──────────────────────────────────────────────────────────────────
 function setStatus(msg) {
+  $('export-support').hidden = true;
   $('status').textContent = msg;
-  // Mirror status in mobile bar (replaces preset name temporarily)
-  const mob = $('mobile-now-playing');
-  if (mob) {
-    const name = currentParams ? currentParams.name : '';
-    const isIdle = !msg || msg === 'READY' || msg === 'STOPPED' || msg === 'Stopped';
-    mob.textContent = isIdle ? name : (name ? `${name} — ${msg}` : msg);
-  }
 }
 
 function setLiveIndicator(on) {
@@ -9797,13 +10417,9 @@ function setLiveIndicator(on) {
 }
 
 function updateNowPlaying() {
-  const el = $('now-playing');
-  if (!el) return;
-  const name = currentParams ? currentParams.name : '';
-  el.textContent = name ? `▸ ${name}` : '';
-  // Mobile bar
-  const mob = $('mobile-now-playing');
-  if (mob) mob.textContent = name || '';
+  $('now-playing').textContent = _morphingActive()
+    ? currentJourney.name || 'Morphing Journey'
+    : currentParams?.name || 'Choose a preset';
 }
 
 // ── Theme toggle ────────────────────────────────────────────────────────────
@@ -10588,7 +11204,61 @@ const MORPH_TEMPLATES = [
     holdMin: 4, morphMin: 1, loop: 'pingpong',
     presets: ['shimmer','bright','crystal','high','sky','glitter','spark'],
   },
+  {
+    name: 'Night Crossing',
+    desc: 'A slow pulse gives way to bowed glass, then to a widening metallic tail. All three scenes share a D pitch center.',
+    loop: 'none',
+    scenes: [
+      {name: 'Slow Beating Study', hold: 18, morph: 9},
+      {name: 'Tidal Glass', hold: 18, morph: 12},
+      {name: 'Copper Room', hold: 24, morph: 0},
+    ],
+  },
 ];
+
+async function applyCollectionJourney(tpl) {
+  const journey = currentJourney;
+  const previousSteps = journey.steps;
+  if (previousSteps.length && !confirm('Replace the current Journey with ' + tpl.name + '?')) return;
+  try {
+    const steps = await Promise.all(tpl.scenes.map(async scene => {
+      const preset = allPresets.find(p => isCollectionPreset(p.path, scene.name));
+      if (!preset) throw new Error(scene.name + ' is missing from the preset library.');
+      const data = await api('/api/preset/load?path=' + encodeURIComponent(preset.path));
+      if (!data?.ok || !data.params) throw new Error('Could not load ' + scene.name + '.');
+      return {
+        presetPath: preset.path,
+        presetName: preset.name,
+        holdMin: scene.hold / 60,
+        morphMin: scene.morph / 60,
+        presetParams: data.params,
+      };
+    }));
+    if (journey !== currentJourney || previousSteps !== journey.steps) return;
+    trackFeatureUsed('morphing');
+    stopAudio();
+    currentJourney = {steps, loop: tpl.loop, name: tpl.name};
+    _currentMorphingStep = -1;
+    _autoCtx = null;
+    renderJourneyCard();
+    renderAutomationCard();
+    setStatus(tpl.name + ' is ready to preview');
+    return true;
+  } catch (error) {
+    setStatus(error.message);
+  }
+}
+
+async function openNightCrossing(event) {
+  event.preventDefault();
+  const template = MORPH_TEMPLATES.find(tpl => tpl.name === 'Night Crossing');
+  if (!await applyCollectionJourney(template)) return;
+  setPresetDrawer(false);
+  const card = $('journey-card');
+  card.classList.remove('collapsed');
+  card.querySelector('h2').focus({preventScroll: true});
+  card.scrollIntoView({block: 'start'});
+}
 
 /**
  * Apply a morphing template: populate steps from preset keywords + set timing/loop.
@@ -10596,6 +11266,7 @@ const MORPH_TEMPLATES = [
  * If fewer than 2 matches, applies timing to existing steps without replacing them.
  */
 async function applyMorphTemplate(tpl) {
+  if (tpl.scenes) return applyCollectionJourney(tpl);
   trackFeatureUsed('morphing');
   // Stop any playing audio first
   stopAudio();
@@ -10824,9 +11495,9 @@ const FIRST_GUIDE_STEPS = [
   },
   {
     title: 'Keep your drone',
-    copy: 'Open Files to download the audio and its YAML preset, or Share it with the gallery. When you are ready for layers, synthesis, effects, tuning, automation and morphing, open Settings → Deep Dive guide.',
+    copy: 'Use Presets to download the YAML or share it with the gallery. Use Export Audio for the sound file. Find the Deep Dive guides under Settings → Help.',
     selectors: ['#btn-share', '#btn-export'],
-    enter: () => $('files-dropdown')?.classList.add('open'),
+    enter: openPresetActions,
     action: '#btn-share, #btn-export',
     actionRequired: false,
     completeGuideOnAction: true
@@ -11000,7 +11671,7 @@ const DEEP_DIVE_AUTOMATION_JOURNEYS_STEPS = [
     title: 'Preview, stream or render',
     copy: 'With at least two configured steps, the top Play control streams the Journey and Render creates the complete composition. Loop and Ping-pong keep moving between presets; Once makes a fixed arc.',
     selectors: ['#btn-preview', '#btn-files'],
-    enter: () => $('files-dropdown')?.classList.add('open')
+    enter: () => setHeaderPanel('files-dropdown', true)
   }
 ];
 
@@ -11163,10 +11834,8 @@ function renderDeepDiveChapterMenu(chapters) {
 
 function renderFirstGuideStep() {
   const step = activeGuideSteps[firstGuideIndex];
-  if (step.sidebar && innerWidth <= 760) document.querySelector('aside')?.classList.add('sidebar-open');
-  else if (innerWidth <= 760) document.querySelector('aside')?.classList.remove('sidebar-open');
-  $('sidebar-backdrop')?.classList.remove('open');
-  if (firstGuideIndex !== activeGuideSteps.length - 1) $('files-dropdown')?.classList.remove('open');
+  closeHeaderPanels();
+  if (step.sidebar) setPresetDrawer(true, false);
   step.enter?.();
 
   $('first-guide-kicker').textContent = `${activeGuideName} · ${firstGuideIndex + 1} of ${activeGuideSteps.length}`;
@@ -11215,8 +11884,7 @@ function closeFirstGuide(alwaysComplete = false) {
   $('first-guide').classList.remove('open', 'no-target');
   $('first-guide-focus').style.display = 'none';
   $('first-guide-chapters').replaceChildren();
-  $('files-dropdown')?.classList.remove('open');
-  document.querySelector('aside')?.classList.remove('sidebar-open');
+  closeHeaderPanels();
   firstGuideActionCleanup?.();
   firstGuideActionCleanup = null;
   firstGuideResizeObserver?.disconnect();
@@ -11237,7 +11905,7 @@ function openGuide(steps, name, isFirst = false, chapter = isFirst ? 'core' : 'o
   const wasOpen = $('first-guide').classList.contains('open');
   if (!wasOpen) guidePreviouslyFocused = document.activeElement;
   $('docs-overlay')?.classList.remove('open');
-  $('settings-dropdown')?.classList.remove('open');
+  setHeaderPanel('settings-dropdown', false);
   activeGuideSteps = steps;
   activeGuideName = name;
   activeGuideIsFirst = isFirst;
@@ -11311,7 +11979,95 @@ function initFirstGuide() {
   });
 
   const isSharedLink = window.location.hash.includes('shared=');
-  if (!firstGuideWasCompleted() && !isSharedLink) setTimeout(openFirstGuide, 700);
+  if (!firstGuideWasCompleted() && !isSharedLink && !openTidalGlass) setTimeout(openFirstGuide, 700);
+}
+
+const mobilePresetMenu = matchMedia('(max-width: 768px)');
+const HEADER_DROPDOWNS = ['preset-dropdown', 'files-dropdown', 'settings-dropdown'];
+
+function setHeaderPanel(id, open) {
+  $(id).classList.toggle('open', open);
+  document.querySelector(`header button[aria-controls="${id}"]`)?.setAttribute('aria-expanded', String(open));
+}
+
+function setPresetDrawer(open, withBackdrop = open) {
+  const visible = mobilePresetMenu.matches && open;
+  $('preset-sidebar').classList.toggle('sidebar-open', visible);
+  $('sidebar-backdrop').classList.toggle('open', visible && withBackdrop);
+  if (mobilePresetMenu.matches) $('btn-hamburger').setAttribute('aria-expanded', String(visible));
+}
+
+function closeHeaderPanels(except) {
+  for (const id of HEADER_DROPDOWNS) if (id !== except) setHeaderPanel(id, false);
+  if (except !== 'preset-sidebar') setPresetDrawer(false);
+}
+
+function openPresetActions() {
+  if (mobilePresetMenu.matches) {
+    setPresetDrawer(true, false);
+    $('mobile-preset-actions').open = true;
+  } else {
+    setHeaderPanel('preset-dropdown', true);
+  }
+}
+
+function initHeaderMenus() {
+  const presetButton = $('btn-hamburger');
+  const mobileActions = $('mobile-preset-actions');
+
+  function placePresetActions() {
+    closeHeaderPanels();
+    const mobile = mobilePresetMenu.matches;
+    presetButton.setAttribute('aria-controls', mobile ? 'preset-sidebar' : 'preset-dropdown');
+    presetButton.setAttribute('aria-expanded', 'false');
+    mobileActions.hidden = !mobile;
+    $(mobile ? 'mobile-preset-actions' : 'preset-dropdown').append($('preset-actions'));
+  }
+
+  placePresetActions();
+  mobilePresetMenu.addEventListener('change', placePresetActions);
+  for (const id of ['btn-hamburger', 'btn-files', 'btn-settings']) {
+    $(id).addEventListener('click', event => {
+      const button = event.currentTarget;
+      const panel = button.getAttribute('aria-controls');
+      const open = button.getAttribute('aria-expanded') !== 'true';
+      closeHeaderPanels(panel);
+      if (panel === 'preset-sidebar') setPresetDrawer(open);
+      else setHeaderPanel(panel, open);
+    });
+  }
+
+  $('btn-browse-presets').addEventListener('click', () => {
+    setHeaderPanel('preset-dropdown', false);
+    $('preset-list').focus({preventScroll:true});
+    $('preset-list').scrollIntoView({block:'nearest'});
+  });
+  $('preset-actions').addEventListener('click', event => {
+    if (event.target.closest('button')) closeHeaderPanels();
+  });
+  $('sidebar-backdrop').addEventListener('click', () => {
+    setPresetDrawer(false);
+    presetButton.focus();
+  });
+  $('preset-list').addEventListener('click', event => {
+    if ($('preset-sidebar').classList.contains('sidebar-open') && event.target.closest('.preset-item')) {
+      setPresetDrawer(false);
+      $('btn-header-play').focus({preventScroll:true});
+    }
+  });
+
+  document.addEventListener('click', event => {
+    for (const id of HEADER_DROPDOWNS) {
+      if (!$(id).parentElement.contains(event.target)) setHeaderPanel(id, false);
+    }
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.defaultPrevented || $('first-guide').classList.contains('open')) return;
+    const active = document.querySelector('header .top-menu-button[aria-expanded="true"]');
+    if (!active) return;
+    closeHeaderPanels();
+    active.focus();
+  });
 }
 
 function init() {
@@ -11320,22 +12076,60 @@ function init() {
   initGenerationHistory();
   initParamSliderUX();
 
-  // Show only a version reported by the running service.
-  if (!window.manticeVST3) api('/api/version').then(version => {
-    errorMonitor.start(version);
-    const {sha} = version;
-    const link = $('app-version-link');
-    if (!link || !/^[0-9a-f]{7,40}$/i.test(sha)) return;
-    link.textContent = sha.slice(0, 7);
-    link.href = `https://github.com/bassimatte/mantice/commit/${sha}`;
-    link.title = `Backend commit ${sha.slice(0, 7)}`;
-  });
+  const dspTools = import('./browser-audio/dsp-trials.mjs');
+  if (window.manticeVST3) {
+    // The Studio gesture uses the same curves with either playback engine.
+    dspTools.then(tools => {
+      dspTrialTools = tools;
+      if (currentParams) renderPresetGesture(currentParams);
+    });
+  } else {
+    // The host chooses the default profile. Explicit comparison URLs can audition individual changes.
+    appVersion = api('/api/version', {signal: AbortSignal.timeout?.(4000)});
+    appDsp = Promise.all([appVersion, dspTools]).then(([version, tools]) => {
+      dspTrialTools = tools;
+      dspVariants = tools.resolveDspVariants(requestedDspTrial, version?.dspProfile);
+      if (dspVariants.includes('reverb')) $('dsp-damping-row').hidden = false;
+      if (currentParams) renderPresetGesture(currentParams);
+      return dspVariants;
+    });
+    const damping = $('dsp-damping');
+    damping.addEventListener('input', () => { $('dsp-damping-value').value = damping.value; });
+    damping.addEventListener('change', () => liveReload());
+    appVersion.then(version => {
+      inlineExportSupportEnabled = version?.inlineExportSupport === true;
+      errorMonitor.start(version);
+      const sha = version?.sha;
+      const link = $('app-version-link');
+      if (!link || !/^[0-9a-f]{7,40}$/i.test(sha)) return;
+      link.textContent = sha.slice(0, 7);
+      link.href = `https://github.com/bassimatte/mantice/commit/${sha}`;
+      link.title = `Backend commit ${sha.slice(0, 7)}`;
+    });
+  }
 
   // Transport buttons
   $('btn-preview').addEventListener('click', doPreview);
   $('btn-stop').addEventListener('click', stopAudioAndMaybeSupport);
+  $('btn-header-play').addEventListener('click', () => {
+    closeHeaderPanels();
+    doPreview();
+  });
+  $('btn-header-stop').addEventListener('click', () => {
+    closeHeaderPanels();
+    stopAudioAndMaybeSupport();
+  });
+  $('btn-edit-preset').addEventListener('click', () => {
+    const layers = $('layers-card');
+    layers.classList.remove('collapsed');
+    layers.querySelector('h2').focus({preventScroll:true});
+    layers.scrollIntoView({block:'start'});
+  });
+  const playPanel = $('play-panel');
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty('--play-panel-height', playPanel.offsetHeight + 'px');
+  }).observe(playPanel);
   $('seed-value').addEventListener('change', changePlaybackSeed);
-
 
   if (!window.manticeVST3) {
     // Docs modal
@@ -11349,26 +12143,16 @@ function init() {
   $('btn-theme-toggle').addEventListener('click', toggleTheme);
   $('btn-theme-header').addEventListener('click', toggleTheme);
 
-  // Settings dropdown
-  const settingsBtn = $('btn-settings');
-  const settingsDropdown = $('settings-dropdown');
-  settingsBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    settingsDropdown.classList.toggle('open');
-    $('files-dropdown').classList.remove('open');
-  });
-  document.addEventListener('click', (e) => {
-    if (!$('settings-menu').contains(e.target)) settingsDropdown.classList.remove('open');
-  });
+  initHeaderMenus();
   if (!window.manticeVST3) {
     $('btn-docs-settings').addEventListener('click', () => {
-      settingsDropdown.classList.remove('open');
+      setHeaderPanel('settings-dropdown', false);
       $('docs-overlay').classList.add('open');
     });
     initFirstGuide();
 
     // Voluntary support links and prompt. Dismissal never affects functionality.
-    ['support-open', 'support-about-link', 'btn-support-settings'].forEach(id => {
+    ['support-open', 'export-support-open', 'support-about-link', 'btn-support-settings'].forEach(id => {
       $(id).href = MANTICE_SUPPORT_URL;
     });
     $('support-close').addEventListener('click', () => deferSupportPrompt('closed'));
@@ -11378,6 +12162,12 @@ function init() {
       trackUsage('support_link_opened', { source: 'prompt' });
       deferSupportPrompt('opened');
     });
+    $('export-support-open').addEventListener('click', () => {
+      trackUsage('support_link_opened', { source: 'prompt' });
+      deferSupportPrompt('opened');
+    });
+    $('export-support-later').addEventListener('click', () => deferSupportPrompt('later'));
+    $('export-support-optout').addEventListener('click', () => deferSupportPrompt('opted_out'));
     $('support-about-link').addEventListener('click', () => {
       trackUsage('support_link_opened', { source: 'about' });
     });
@@ -11414,7 +12204,7 @@ function init() {
   if (!window.manticeVST3) $('btn-share').addEventListener('click', doSharePreset);
   $('btn-gallery').addEventListener('click', openGallery);
   $('btn-restore').addEventListener('click', doRestore);
-  $('btn-import-file').addEventListener('click', () => { $('files-dropdown').classList.remove('open'); doImportPresetFile(); });
+  $('btn-import-file').addEventListener('click', doImportPresetFile);
   $('import-preset-input').addEventListener('change', handleImportPresetFile);
 
   // Gallery modal
@@ -11594,25 +12384,6 @@ function init() {
   // Keyboard shortcuts
   initKeyboardShortcuts();
 
-  // ── Files Dropdown ──────────────────────────────────────────────────────────
-  const filesBtn = $('btn-files');
-  const filesDropdown = $('files-dropdown');
-  filesBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    filesDropdown.classList.toggle('open');
-    $('settings-dropdown').classList.remove('open');
-  });
-  document.addEventListener('click', () => { filesDropdown.classList.remove('open'); });
-  filesDropdown.addEventListener('click', (e) => {
-    // keep open when interacting with inputs/selects/toggles inside
-    if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT' && !e.target.classList.contains('toggle')) {
-      // only close on preset action items
-      if (e.target.classList.contains('file-menu-item') || e.target.id === 'btn-render-files') {
-        filesDropdown.classList.remove('open');
-      }
-    }
-    e.stopPropagation();
-  });
   if (!window.manticeVST3) {
     $('btn-render-files').addEventListener('click', openRenderInfo);
     $('render-info-close').addEventListener('click', () => $('render-info-overlay').classList.remove('open'));
@@ -11649,16 +12420,6 @@ function init() {
     });
   });
 
-  // ── Hamburger / Responsive Sidebar ──────────────────────────────────────────
-  const hamburgerBtn = $('btn-hamburger');
-  const sidebar = document.querySelector('aside');
-  const backdrop = $('sidebar-backdrop');
-  function closeSidebar() { sidebar.classList.remove('sidebar-open'); backdrop.classList.remove('open'); }
-  hamburgerBtn.addEventListener('click', () => {
-    sidebar.classList.toggle('sidebar-open');
-    backdrop.classList.toggle('open');
-  });
-  backdrop.addEventListener('click', closeSidebar);
 
 }
 
@@ -11744,6 +12505,8 @@ function _updateJourneyBadge() {
   if (dur) dur.textContent = totalS > 0 ? ('Total: ' + _journeyFmtDuration(totalS)) : '—';
   _syncDurationField();
   if (window.manticeVST3) window.manticeHostSync();
+  updateNowPlaying();
+  if (currentParams) renderPresetGesture(currentParams);
 }
 
 function renderJourneyCard() {
@@ -11762,7 +12525,7 @@ function renderJourneyCard() {
     const btn = document.createElement('button');
     btn.className = 'auto-quickset-btn';
     btn.textContent = tpl.name;
-    btn.title = tpl.desc + '\nSuggests: ' + tpl.presets.slice(0,4).join(', ');
+    btn.title = tpl.scenes ? tpl.desc : tpl.desc + '\nSuggests: ' + tpl.presets.slice(0,4).join(', ');
     btn.onclick = () => applyMorphTemplate(tpl);
     mqsRow.appendChild(btn);
   }
@@ -11873,7 +12636,7 @@ function renderJourneyCard() {
 
     const holdIn = document.createElement('input');
     holdIn.type = 'number'; holdIn.className = 'journey-dur-input';
-    holdIn.min = 0; holdIn.max = 180; holdIn.step = 1;
+    holdIn.min = 0; holdIn.max = 180; holdIn.step = 0.05;
     holdIn.value = step.holdMin ?? 10;
     holdIn.title = 'Hold duration in minutes';
     holdIn.oninput = () => { currentJourney.steps[i].holdMin = holdIn.value; _updateJourneyBadge(); };
@@ -11890,7 +12653,7 @@ function renderJourneyCard() {
 
     const morphIn = document.createElement('input');
     morphIn.type = 'number'; morphIn.className = 'journey-dur-input';
-    morphIn.min = 0.05; morphIn.max = 30; morphIn.step = 0.1;
+    morphIn.min = 0.05; morphIn.max = 30; morphIn.step = 0.05;
     morphIn.value = step.morphMin ?? 2;
     morphIn.title = 'Crossfade into next preset (minutes). Min 3s enforced for smooth transitions.';
     const isLastNoLoop = (i === currentJourney.steps.length - 1) && currentJourney.loop === 'none';
@@ -11981,7 +12744,10 @@ function _journeyPayload(preview) {
 let journeyController = null;
 
 async function browserJourney(payload, controller, context, output, callbacks) {
-  const {runJourney, stepAutomation} = await import('./browser-audio/journey-client.mjs');
+  const [{runJourney, stepAutomation}, variants] = await Promise.all([
+    import('./browser-audio/journey-client.mjs'), appDsp,
+  ]);
+  const damping = $('dsp-damping').valueAsNumber;
   const loaded = new Map();
   async function resolveStep(step) {
     const path = step.preset_path;
@@ -12000,7 +12766,7 @@ async function browserJourney(payload, controller, context, output, callbacks) {
     if (!config) throw Error('Unsupported journey preset');
     return {config, mix: browserLayerMix(params)};
   }
-  return runJourney(payload, resolveStep, controller.signal, callbacks, context, output);
+  return runJourney({...payload, variants, damping}, resolveStep, controller.signal, callbacks, context, output);
 }
 
 async function playBrowserJourney(payload) {
@@ -12073,7 +12839,8 @@ async function doJourneyRender() {
     downloadAudio(blob, 'MANTICE_Browser_Journey.' + payload.format);
     trackUsage('journey_action', {action:'render', engine:'browser'});
     addSupportUnits(totalS / 60);
-    setStatus('Browser journey rendered! ✓');
+    setStatus('✓ Downloaded browser Journey');
+    if (inlineExportSupportEnabled) showSupportPrompt('render');
   } catch (error) {
     if (!controller.signal.aborted) errorMonitor.report('journey-export', error);
     setStatus(controller.signal.aborted ? 'Journey export cancelled' : 'Journey export failed: ' + error.message);
@@ -12117,7 +12884,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     location.hostname.includes('up.railway.app') ||
     location.hostname.includes('railway.app');
   
-  if (MANTICE_API_BASE) {
+  if (pagesBuild) {
+    ({pagesRoute:resolvePagesRoute} = await import('./browser-audio/pages-routes.mjs'));
+    $('connection-overlay').classList.add('hidden');
+    $('connection-overlay').style.display = 'none';
+  } else if (MANTICE_API_BASE) {
     // Configured backend URL (remote backend, different origin) — do health check
     const ok = await checkBackendConnection();
     if (!ok) return;

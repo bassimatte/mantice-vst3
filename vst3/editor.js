@@ -138,8 +138,8 @@
     // Keep unconfigured rows and display names for editing when this project is reopened.
     const steps = currentJourney.steps;
     return {
-      params, seed: selectedSeed(), seedLocked: $('seed-lock').dataset.state === '1',
-      journey: {steps: journey.steps, loop: journey.loop},
+      params, presetPath: currentPresetPath, seed: selectedSeed(), seedLocked: $('seed-lock').dataset.state === '1',
+      journey: {steps: journey.steps, loop: journey.loop, name: currentJourney.name},
       rows: steps.map(({presetPath, presetName, holdMin, morphMin}) => ({presetPath, presetName, holdMin, morphMin})),
       crossfade: crossfade ?? Number($('live-xfade').value)
     };
@@ -200,9 +200,9 @@
     pending = setTimeout(() => sendState(crossfade), 35);
   };
 
-  function load(params) {
+  function load(params, presetPath = null) {
     currentParams = params;
-    currentPresetPath = null;
+    currentPresetPath = presetPath;
     currentSharedId = null;
     _autoCtx = null;
     currentJourney = {steps: [], loop: 'none'};
@@ -216,7 +216,7 @@
     try {
       const response = await fetch('/vst3/current');
       const saved = await response.json();
-      load(saved.params);
+      load(saved.params, saved.presetPath);
       currentSeed = saved.seed ?? 42;
       $('seed-value').value = currentSeed;
       setToggle('seed-lock', !!saved.seedLocked);
@@ -225,7 +225,8 @@
         const configured = [...(saved.journey?.steps || [])];
         currentJourney = {
           steps: saved.rows.map(row => ({...row, presetParams: row.presetPath ? configured.shift()?.params : null})),
-          loop: saved.journey?.loop || 'none'
+          loop: saved.journey?.loop || 'none',
+          name: saved.journey?.name
         };
         renderJourneyCard();
         renderAutomationCard();
@@ -384,7 +385,7 @@
   }
 
   function setVisualizerVisible(visible) {
-    $('visualizer-card').hidden = !visible;
+    $('play-visualizer').hidden = !visible;
     $('vst3-show-visualizer').checked = visible;
     if (!visible) {
       lastScopeFrame = 0;
@@ -428,23 +429,25 @@
     });
     const mode = document.createElement('select');
     mode.id = 'vst3-mode';
-    mode.className = 'zoom-btn';
     mode.title = 'Choose when MANTICE plays. MIDI note 60 retains the preset pitch.';
     mode.setAttribute('aria-label', 'VST3 playback mode');
     modes.forEach((name, index) => mode.add(new Option(name, String(index))));
-    mode.style.cssText = 'width:auto;padding:0 6px;font-size:10px;font-family:inherit';
     mode.onchange = () => parameter(101, Number(mode.value) / 2);
-    $('btn-stop').after(mode);
+    $('btn-header-stop').after(mode);
     showMode = mode;
-    $('btn-preview').title = 'Audition through the DAW [A]';
-    $('btn-stop').title = 'Stop audition [S]';
+    $('btn-header-play').title = $('btn-preview').title = 'Audition through the DAW [A]';
+    $('btn-header-stop').title = $('btn-stop').title = 'Stop audition [S]';
     $('vst3-help-button').onclick = () => {
-      $('settings-dropdown').classList.remove('open');
+      setHeaderPanel('settings-dropdown', false);
       $('vst3-help').showModal();
     };
-    $('vst3-export-preset').onclick = () => window.manticeHostExportPreset();
+    $('btn-export').textContent = 'Export preset';
+    const duration = $('duration');
+    const durationRow = duration.closest('.settings-row');
+    durationRow.querySelector('label').textContent = 'Automation duration';
+    $('vst3-playback-settings').append(durationRow);
     $('vst3-refresh-community').onclick = () => window.manticeHostGallery(true);
-    $('duration').addEventListener('change', () => window.manticeHostSync());
+    duration.addEventListener('change', () => window.manticeHostSync());
   };
 
   function updateVisualizer(info) {

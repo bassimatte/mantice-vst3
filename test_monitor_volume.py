@@ -24,9 +24,9 @@ class MonitorVolumeTests(unittest.TestCase):
 
     def test_desktop_and_mobile_have_accessible_controls(self):
         self.assertGreaterEqual(self.local_html.count("data-monitor-volume"), 2)
-        self.assertIn("monitor-volume monitor-desktop", self.local_html)
-        self.assertIn("monitor-volume monitor-mobile", self.local_html)
-        self.assertEqual(self.local_html.count('aria-label="Monitor volume"'), 2)
+        self.assertIn('class="monitor-volume"', self.local_html)
+        self.assertEqual(self.local_html.count('aria-label="Monitor volume"'), 1)
+        self.assertIn('#play-panel .monitor-volume input[type="range"]', self.local_html)
         self.assertIn("Listening volume only — presets and downloads are unchanged", self.local_html)
 
     def test_every_mantice_browser_playback_path_uses_monitor_output(self):
@@ -49,7 +49,7 @@ class MonitorVolumeTests(unittest.TestCase):
         self.assertIn('min="-40" max="6" step="1"', self.local_html)
 
     def test_small_post_monitor_peak_meter_has_accessible_level_feedback(self):
-        self.assertEqual(self.local_html.count('aria-label="Monitor output level"'), 2)
+        self.assertEqual(self.local_html.count('aria-label="Monitor output level"'), 1)
         self.assertIn("function drawMonitorLevel()", self.local_html)
         self.assertIn("output.meter.getFloatTimeDomainData(output.meterData)", self.local_html)
         self.assertIn("monitorDisplayedPeak * 0.88", self.local_html)
