@@ -56,7 +56,7 @@ After building, use the packaging helper to create a new ZIP containing the sign
 vst3/package.sh vst3/build/VST3/Release/MANTICE.vst3 MANTICE-VST3-macOS-arm64.zip
 ```
 
-The stage step collects the original-software license, SDK and CPython notices, browser codec notices and available Python wheel license metadata. See [Third-party notices](THIRD_PARTY_NOTICES.md). Review the actual bundled dependencies and source/relinking obligations before releasing; this helper does not certify third-party license compliance. The existing published release archives are unchanged.
+The stage step collects the original-software license, SDK and CPython notices, browser codec notices and available Python wheel license metadata. See [Third-party notices](THIRD_PARTY_NOTICES.md). Use the component and asset review checklist in the notices before releasing, including confirming unresolved audio-asset provenance and the source/relinking obligations of the exact native binaries. This helper does not certify third-party license compliance. The existing published release archives are unchanged.
 
 ## Verification
 
