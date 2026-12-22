@@ -48,6 +48,16 @@ vst3/build.sh vst3sdk .vst3-venv/bin/python
 
 With a full Xcode installation and Command Line Tools selected as the default developer directory, prepend `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` to the build command. The bundle is created under `vst3/build/VST3/Release/`.
 
+## Package a release
+
+After building, use the packaging helper to create a new ZIP containing the signed bundle, the Bassimat license and bundled third-party notices at the archive root:
+
+```sh
+vst3/package.sh vst3/build/VST3/Release/MANTICE.vst3 MANTICE-VST3-macOS-arm64.zip
+```
+
+The stage step collects the original-software license, SDK and CPython notices, browser codec notices and available Python wheel license metadata. See [Third-party notices](THIRD_PARTY_NOTICES.md). Review the actual bundled dependencies and source/relinking obligations before releasing; this helper does not certify third-party license compliance. The existing published release archives are unchanged.
+
 ## Verification
 
 Run the SDK validator and the included test host using a temporary sample library. The test host loads the installed format directly and exercises its audio and editor entry points.

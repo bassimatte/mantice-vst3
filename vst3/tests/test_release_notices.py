@@ -1,0 +1,50 @@
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from vst3 import stage
+
+
+class NoticeStagingTests(unittest.TestCase):
+    def test_copies_project_upstream_and_wheel_notices(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            resources = root / "resources"
+            sdk = root / "sdk"
+            python_home = root / "python"
+            packages = root / "packages"
+            resources.mkdir()
+            for relative, content in (
+                ("LICENSE", "Bassimat terms"),
+                ("vst3/THIRD_PARTY_NOTICES.md", "Index"),
+                ("docs/browser-audio/codecs/NOTICES.txt", "Codec notice"),
+                ("sdk/LICENSE.txt", "SDK terms"),
+                ("python/lib/python3.12/LICENSE.txt", "Python terms"),
+                ("packages/example-1.0.dist-info/METADATA", "Name: example"),
+                ("packages/example-1.0.dist-info/licenses/LICENSE", "Wheel terms"),
+                ("packages/example-1.0.dist-info/NOTICE", "Wheel notice"),
+            ):
+                target = root / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content, encoding="utf-8")
+            with patch.object(stage, "ROOT", root):
+                stage.stage_notices(resources, sdk, python_home, packages)
+                stage.stage_notices(resources, sdk, python_home, packages)
+            notices = resources / "Notices"
+            expected = {
+                "Bassimat Software License.txt": "Bassimat terms",
+                "Third-party notices.md": "Index",
+                "Steinberg VST3 SDK.txt": "SDK terms",
+                "CPython.txt": "Python terms",
+                "Browser codec notices.txt": "Codec notice",
+                "Python packages/example-1.0.dist-info/METADATA": "Name: example",
+                "Python packages/example-1.0.dist-info/licenses/LICENSE": "Wheel terms",
+                "Python packages/example-1.0.dist-info/NOTICE": "Wheel notice",
+            }
+            for relative, content in expected.items():
+                self.assertEqual((notices / relative).read_text(encoding="utf-8"), content)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,8 +1,10 @@
-# MANTICE VST3
+# MANTICE VST3 — The Breath Behind the Drone
 
-MANTICE is a procedural stereo drone instrument for Apple Silicon Macs running macOS 14 or later. This port brings the original MANTICE engine and editor into a DAW as a VST3 instrument.
+**A free ambient drone instrument for your DAW.**
 
-[Download MANTICE VST3 for macOS](https://github.com/bassimatte/mantice-vst3/releases/latest)
+MANTICE brings the original engine and editor into a VST3 instrument for Apple Silicon Macs running macOS 14 or later. Build slowly evolving textures from multiple independent synthesis layers.
+
+[**Download MANTICE VST3 for macOS**](https://github.com/bassimatte/mantice-vst3/releases/latest)
 
 Unzip the release, copy `MANTICE.vst3` to `~/Library/Audio/Plug-Ins/VST3/`, and rescan plug-ins in your DAW. The plug-in includes its audio engine, editor, preset library, and samples.
 
@@ -15,3 +17,9 @@ Unzip the release, copy `MANTICE.vst3` to `~/Library/Audio/Plug-Ins/VST3/`, and 
 The macOS build is ad-hoc signed for local testing. It passed the Steinberg VST3 validator and the included audio and editor tests.
 
 [Build instructions and usage guide](vst3/README.md) · [Original MANTICE project](https://github.com/bassimatte/mantice) · [Upstream documentation](README.upstream.md)
+
+## License
+
+Matteo Bassi's original software code is licensed under the [Bassimat Software License](LICENSE), matching the web instrument. Free personal and professional use and commercial use of your own original creative output are permitted under its terms. Commercial redistribution or incorporation of the covered software into a commercial software product or service requires prior written permission. Existing rights and separately licensed components are unaffected.
+
+See the [third-party notice index](vst3/THIRD_PARTY_NOTICES.md). Future release packages include the license and bundled notices. Previously published release archives are unchanged.

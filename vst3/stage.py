@@ -14,6 +14,35 @@ def copy_tree(source, destination, extra_ignores=()):
     shutil.copytree(source, destination, dirs_exist_ok=True, symlinks=True,
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store", *extra_ignores))
 
+def stage_notices(resources, sdk, python_home, packages):
+    notices = resources / "Notices"
+    notices.mkdir(exist_ok=True)
+    shutil.copy2(ROOT / "LICENSE", notices / "Bassimat Software License.txt")
+    shutil.copy2(ROOT / "vst3/THIRD_PARTY_NOTICES.md", notices / "Third-party notices.md")
+    shutil.copy2(sdk / "LICENSE.txt", notices / "Steinberg VST3 SDK.txt")
+    shutil.copy2(ROOT / "docs/browser-audio/codecs/NOTICES.txt", notices / "Browser codec notices.txt")
+    license_file = python_home / "lib/python3.12/LICENSE.txt"
+    if not license_file.is_file():
+        raise ValueError(f"Missing CPython license: {license_file}")
+    shutil.copy2(license_file, notices / "CPython.txt")
+
+    package_notices = notices / "Python packages"
+    if package_notices.exists():
+        shutil.rmtree(package_notices)
+    package_notices.mkdir()
+    for metadata in sorted(packages.glob("*.dist-info")):
+        destination = package_notices / metadata.name
+        destination.mkdir()
+        for source in sorted(metadata.iterdir()):
+            if source.name == "METADATA" or source.name.lower().startswith(
+                    ("license", "copying", "notice", "authors")):
+                target = destination / source.name
+                if source.is_dir():
+                    copy_tree(source, target)
+                elif source.is_file():
+                    shutil.copy2(source, target)
+
+
 def stage(bundle, sdk, site, signing_identity):
     resources = bundle / "Contents/Resources"
     if not (bundle / "Contents/MacOS/MANTICE").is_file():
@@ -67,16 +96,12 @@ def stage(bundle, sdk, site, signing_identity):
         if source.suffix in (".py", ".js", ".def") and source.name != "stage.py":
             shutil.copy2(source, application / "vst3" / source.name)
     shutil.copy2(ROOT / "README.md", application / "README.md")
+    shutil.copy2(ROOT / "LICENSE", application / "LICENSE")
     if (resources / "moduleinfo.json").is_file():
         subprocess.run(["codesign", "--remove-signature", str(resources / "moduleinfo.json")],
                        check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-    notices = resources / "Notices"
-    notices.mkdir(exist_ok=True)
-    shutil.copy2(sdk / "LICENSE.txt", notices / "Steinberg VST3 SDK.txt")
-    license_file = python_home / "lib/python3.12/LICENSE.txt"
-    if license_file.is_file():
-        shutil.copy2(license_file, notices / "CPython.txt")
+    stage_notices(resources, sdk, python_home, packages)
     for binary in [runtime / "bin/python3.12", *library.rglob("*.so"), *library.rglob("*.dylib")]:
         subprocess.run(["codesign", "--force", "--sign", signing_identity, str(binary)],
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
