@@ -22,6 +22,8 @@ for name in "NATIVE-CODECS.md" "native-sources.tar.gz" "AUDIO-CREDITS.md" "Bassi
         exit 1
     fi
 done
+cmp "$here/requirements.txt" "$notices/requirements.txt"
+cmp "$here/../docs/browser-audio/codecs/encoder-source.tar.gz" "$notices/encoder-source.tar.gz"
 cmp "$here/native-sources.tar.gz" "$notices/native-sources.tar.gz"
 cmp "$here/NATIVE-CODECS.md" "$notices/NATIVE-CODECS.md"
 cmp "$here/../docs/browser-audio/codecs/encoder-source.tar.gz" "$bundle/Contents/Resources/Mantice/docs/browser-audio/codecs/encoder-source.tar.gz"

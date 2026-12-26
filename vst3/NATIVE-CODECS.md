@@ -1,8 +1,10 @@
 # Mantice VST3 codec sources and replacement
 
-These materials accompany the published Apple Silicon releases 1.0.0 through 1.3.1. Their original terms remain in effect. The original ZIPs predate the current application license. See [audio credits](../AUDIO-CREDITS.md) for recording rights, including the attribution for xpoki. For browser modules use [encoder source](../docs/browser-audio/codecs/encoder-source.tar.gz) and [instructions](../docs/browser-audio/codecs/NOTICES.txt).
+These materials accompany the published Apple Silicon releases 1.0.0 through 1.3.1. Their original terms remain in effect. The original ZIPs predate the current application license. See [audio credits](https://github.com/bassimatte/mantice-vst3/blob/main/AUDIO-CREDITS.md) for recording rights, including the attribution for xpoki. For browser modules use [encoder source](https://raw.githubusercontent.com/bassimatte/mantice-vst3/main/docs/browser-audio/codecs/encoder-source.tar.gz) and [instructions](https://github.com/bassimatte/mantice-vst3/blob/main/docs/browser-audio/codecs/NOTICES.txt).
 
 [Download native codec sources and build scripts](native-sources.tar.gz). The archive includes the upstream licenses and notices, original macOS build script, a local variant that reads the provided tarballs and lets tar detect compression, and SHA256SUMS. Retain all upstream notices. You may modify and debug the LGPL libraries and reverse engineer for debugging those changes under the applicable terms.
+
+For offline use the Notices folder includes AUDIO-CREDITS.md, Browser codec notices.txt, encoder-source.tar.gz and native-sources.tar.gz. The native archive contains the GNU GPL v3 and LGPL v2.1 and v3 texts.
 
 ## Evidence
 

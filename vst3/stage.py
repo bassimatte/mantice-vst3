@@ -18,7 +18,9 @@ def stage_notices(resources, sdk, python_home, packages):
     notices = resources / "Notices"
     notices.mkdir(exist_ok=True)
     shutil.copy2(ROOT / "LICENSE", notices / "Bassimat Software License.txt")
-    for item in ("NATIVE-CODECS.md", "native-sources.tar.gz"):
+    codecs = ROOT / "docs/browser-audio/codecs"
+    shutil.copy2(codecs / "encoder-source.tar.gz", notices)
+    for item in ("NATIVE-CODECS.md", "native-sources.tar.gz", "requirements.txt"):
         shutil.copy2(ROOT / "vst3" / item, notices / item)
     shutil.copy2(ROOT / "AUDIO-CREDITS.md", notices / "AUDIO-CREDITS.md")
     shutil.copy2(ROOT / "vst3/THIRD_PARTY_NOTICES.md", notices / "Third-party notices.md")
