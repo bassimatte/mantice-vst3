@@ -17,6 +17,9 @@ class NoticeStagingTests(unittest.TestCase):
             resources.mkdir()
             for relative, content in (
                 ("LICENSE", "Bassimat terms"),
+                ("AUDIO-CREDITS.md", "Audio rights"),
+                ("vst3/NATIVE-CODECS.md", "Rebuild"),
+                ("vst3/native-sources.tar.gz", "Source"),
                 ("vst3/THIRD_PARTY_NOTICES.md", "Index"),
                 ("docs/browser-audio/codecs/NOTICES.txt", "Codec notice"),
                 ("sdk/LICENSE.txt", "SDK terms"),
@@ -33,6 +36,9 @@ class NoticeStagingTests(unittest.TestCase):
                 stage.stage_notices(resources, sdk, python_home, packages)
             notices = resources / "Notices"
             expected = {
+                "AUDIO-CREDITS.md": "Audio rights",
+                "NATIVE-CODECS.md": "Rebuild",
+                "native-sources.tar.gz": "Source",
                 "Bassimat Software License.txt": "Bassimat terms",
                 "Third-party notices.md": "Index",
                 "Steinberg VST3 SDK.txt": "SDK terms",

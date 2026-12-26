@@ -16,12 +16,16 @@ if [[ $(basename "$bundle") != MANTICE.vst3 || ! -d "$bundle" || "$output" != *.
     exit 2
 fi
 
-for name in "Bassimat Software License.txt" "Third-party notices.md" "Steinberg VST3 SDK.txt" "CPython.txt" "Browser codec notices.txt"; do
+for name in "NATIVE-CODECS.md" "native-sources.tar.gz" "AUDIO-CREDITS.md" "Bassimat Software License.txt" "Third-party notices.md" "Steinberg VST3 SDK.txt" "CPython.txt" "Browser codec notices.txt"; do
     if [[ ! -s "$notices/$name" ]]; then
         echo "Missing required notice: $name. Rebuild and stage MANTICE before packaging." >&2
         exit 1
     fi
 done
+cmp "$here/native-sources.tar.gz" "$notices/native-sources.tar.gz"
+cmp "$here/NATIVE-CODECS.md" "$notices/NATIVE-CODECS.md"
+cmp "$here/../docs/browser-audio/codecs/encoder-source.tar.gz" "$bundle/Contents/Resources/Mantice/docs/browser-audio/codecs/encoder-source.tar.gz"
+cmp "$here/../AUDIO-CREDITS.md" "$notices/AUDIO-CREDITS.md"
 cmp "$here/../LICENSE" "$notices/Bassimat Software License.txt"
 [[ -d "$notices/Python packages" ]]
 codesign --verify --deep --strict "$bundle"
