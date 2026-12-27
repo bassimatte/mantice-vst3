@@ -894,15 +894,29 @@ main {
 
 /* Visualizer */
 .mantice-vst3 [data-web-only], html:not(.mantice-vst3) [data-vst3-only] { display: none !important; }
-.mantice-vst3 #vst3-help {
+.mantice-vst3 #vst3-help, .mantice-vst3 #save-preset-dialog {
   width: min(400px, calc(100vw - 48px)); padding: 18px; color: var(--text);
   background: var(--surface); border: 1px solid var(--border);
 }
-.mantice-vst3 #vst3-help::backdrop { background: rgba(0,0,0,.65); }
+.mantice-vst3 #vst3-help::backdrop, #save-preset-dialog::backdrop { background: rgba(0,0,0,.65); }
 .mantice-vst3 #vst3-help p { margin: 10px 0; line-height: 1.5; }
-.mantice-vst3 .gallery-controls { flex-wrap: wrap; }
-#vst3-community-status { display: flex; flex: 0 0 100%; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; white-space: normal; }
-#vst3-community-offline { color: var(--danger); font-weight: 700; }
+#save-preset-form { display: grid; gap: 12px; }
+#save-preset-form label { display: grid; gap: 5px; }
+#save-preset-name {
+  width: 100%; box-sizing: border-box; padding: 8px;
+  color: var(--text); background: var(--bg); border: 1px solid var(--border); font: inherit;
+}
+#save-preset-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+#save-preset-actions button[hidden] { display: none; }
+#save-preset-error { color: var(--danger); }
+#my-presets .preset-item {
+  width: 100%; text-align: left; font-family: inherit;
+  border-top: 0; border-right: 0; border-bottom: 0;
+  background-color: transparent; overflow-wrap: anywhere;
+}
+#my-presets .preset-item:is(:hover, :focus-visible) { background: var(--surface2); }
+#my-presets .preset-item.active { background: var(--accent-glow); }
+.my-presets-empty { color: var(--text-dim); padding: 6px 10px; }
 
 .visualizer-container { position: relative; display: flex; gap: 4px; min-width: 0; }
 #play-visualizer[hidden], #vst3-visualizer-setting[hidden] { display: none; }
@@ -2339,9 +2353,22 @@ const openTidalGlass = new URLSearchParams(location.search).get('view') === 'tid
 <dialog id="vst3-help" aria-labelledby="vst3-help-heading" data-vst3-only>
   <h2 id="vst3-help-heading">MANTICE plug-in help</h2>
   <p>Choose Transport to follow the DAW, MIDI to play from notes, or Free Run to play continuously.</p>
-  <p>Save your DAW project to keep the current patch and journey. Use Files to import or export a YAML preset.</p>
-  <p>Open the Gallery to browse offline. Refresh presets to download the current public library.</p>
+  <p>Save your DAW project to keep the current patch and journey. Use Presets → Save Preset to reuse the current patch from My Presets.</p>
   <form method="dialog"><button class="btn" type="submit">Close</button></form>
+</dialog>
+<dialog id="save-preset-dialog" data-vst3-only aria-labelledby="save-preset-heading">
+  <form id="save-preset-form">
+    <h2 id="save-preset-heading">Save Preset</h2>
+    <label for="save-preset-name">Name
+      <input id="save-preset-name" type="text" maxlength="120" required autofocus>
+    </label>
+    <div id="save-preset-error" role="alert" hidden></div>
+    <div id="save-preset-actions">
+      <button class="btn btn-outline" id="cancel-save-preset" type="button">Cancel</button>
+      <button class="btn btn-outline" id="update-saved-preset" type="submit" hidden>Update Preset</button>
+      <button class="btn" id="confirm-save-preset" type="submit">Save Preset</button>
+    </div>
+  </form>
 </dialog>
 <div id="connection-overlay" data-web-only>
   <div class="spinner"></div>
@@ -2377,7 +2404,8 @@ const openTidalGlass = new URLSearchParams(location.search).get('view') === 'tid
       <div class="dropdown-section-label">Presets</div>
       <button class="file-menu-item" id="btn-browse-presets" type="button">Browse presets</button>
       <div id="preset-actions">
-        <button class="file-menu-item" id="btn-gallery" type="button">Gallery</button>
+        <button class="file-menu-item" id="btn-gallery" data-web-only type="button">Gallery</button>
+        <button class="file-menu-item" id="btn-save-preset" data-vst3-only type="button">Save Preset</button>
         <button class="file-menu-item" id="btn-import-file" type="button">Import preset</button>
         <button class="file-menu-item" id="btn-export" type="button">Download preset</button>
         <button class="file-menu-item" id="btn-share" data-web-only type="button">Share preset</button>
@@ -3675,7 +3703,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
 </div>
 
 <!-- Gallery Modal -->
-<div class="docs-overlay" id="gallery-overlay">
+<div class="docs-overlay" id="gallery-overlay" data-web-only>
   <div class="docs-modal gallery-modal">
     <div class="docs-header">
       <h2>🎨 Community Gallery</h2>
@@ -3689,18 +3717,11 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
         <option value="name">Name A–Z</option>
         <option value="complexity">Most complex</option>
         <option value="lowest">Deepest first</option>
-        <option value="popular" data-web-only>Most played</option>
-        <option value="remixed" data-web-only>Most remixed</option>
+        <option value="popular">Most played</option>
+        <option value="remixed">Most remixed</option>
         <option value="favorites">My favorites</option>
       </select>
       <span class="gallery-count" id="gallery-count">0 presets</span>
-      <button class="btn btn-outline" id="vst3-refresh-community" type="button" data-vst3-only>Refresh presets</button>
-      <div id="vst3-community-status" class="gallery-count" role="status" data-vst3-only>
-        <span id="vst3-community-last-refresh">Last refreshed: Never</span>
-        <span id="vst3-community-offline" hidden>Offline</span>
-        <span id="vst3-community-message"></span>
-        <span id="vst3-community-fallbacks"></span>
-      </div>
     </div>
     <div class="gallery-discovery">
       <div class="gallery-grid" id="gallery-grid">
@@ -4684,7 +4705,7 @@ function renderPresetList() {
 
     const onlineSection = (ephemeralHtml || onlineHtml) ? `
       <details class="preset-category" open>
-        <summary>${window.manticeVST3 ? 'Community library' : 'Online'}</summary>
+        <summary>Online</summary>
         ${ephemeralHtml}${onlineHtml}
       </details>` : '';
     const localSection = localHtml ? `
@@ -4699,7 +4720,16 @@ function renderPresetList() {
     </details>`;
   }
 
-  container.innerHTML = renderOfficialSection(official) + renderCommunitySection(community);
+  if (window.manticeVST3) {
+    const saved = allPresets.filter(p => p.source === 'local');
+    const items = saved.map(p => `<button class="preset-item" type="button" data-path="${escapeGalleryText(p.path)}">${escapeGalleryText(p.name)}</button>`).join('');
+    container.innerHTML = `<details class="preset-source-section" id="my-presets" open>
+      <summary class="preset-source-header">My Presets</summary>
+      ${items || '<p class="my-presets-empty">No saved presets yet.</p>'}
+    </details>` + renderOfficialSection(official);
+  } else {
+    container.innerHTML = renderOfficialSection(official) + renderCommunitySection(community);
+  }
 
   if (backendOffline && window.manticeVST3) {
     container.textContent = 'Preset library unavailable. Reopen the plug-in to retry.';
@@ -4738,9 +4768,10 @@ function renderPresetList() {
     }
   }
 
-  // Official presets — load via API path
+  // Factory and saved presets load via API path.
   $('night-crossing-journey')?.addEventListener('click', openNightCrossing);
   container.querySelectorAll('.preset-item[data-path]').forEach(el => {
+    if (window.manticeVST3) el.classList.toggle('active', el.dataset.path === currentPresetPath);
     el.addEventListener('click', () => loadPreset(el.dataset.path, el));
   });
 
@@ -4941,12 +4972,11 @@ function renderPresetGesture(params) {
 }
 
 async function loadPreset(path, el, analyticsOptions = {}) {
-  document.querySelectorAll('.preset-item').forEach(e => e.classList.remove('active'));
-  if (el) el.classList.add('active');
-
   const data = await api(`/api/preset/load?path=${encodeURIComponent(path)}`);
   if (!data.ok) { setStatus(`Error: ${data.error}`); return; }
 
+  document.querySelectorAll('.preset-item').forEach(e => e.classList.remove('active'));
+  if (el) el.classList.add('active');
   currentParams = data.params;
   clearActiveHistoryNode();
   currentPresetPath = path;
@@ -4958,6 +4988,7 @@ async function loadPreset(path, el, analyticsOptions = {}) {
   currentJourney = { steps: [], loop: 'none' };
   _currentMorphingStep = -1;
   
+  if (data.saved) window.manticeHostApplyPresetSeed?.(data);
   applyParamsToUI(currentParams);
   if (!isStreaming) stopAurora();  // don't kill waveform if audio is still playing
   markClean();
@@ -10015,7 +10046,6 @@ function openGalleryDetail(preset, card) {
 async function openGallery() {
   $('gallery-overlay').classList.add('open');
   closeHeaderPanels();
-  if (window.manticeVST3) return window.manticeHostGallery();
   trackUsage('gallery_opened', { sort: gallerySort });
   
   // A Pages snapshot is available even when GitHub is down.
@@ -10167,6 +10197,11 @@ async function handleImportPresetFile() {
     if (!data.ok) { setStatus('Import failed: ' + data.error); return; }
 
     const rawName = data.name || file.name.replace(/\.(yaml|yml)$/i, '');
+    if (window.manticeVST3) {
+      window.manticeHostLoad(data.params);
+      setStatus('Loaded from file: ' + rawName);
+      return doPreview();
+    }
     const localId = 'local_' + Date.now();
     const entry = { localId, name: rawName, params: data.params, source: 'local', category: 'local', tags: [] };
     localPresets.push(entry);
@@ -12032,6 +12067,10 @@ function initHeaderMenus() {
       closeHeaderPanels(panel);
       if (panel === 'preset-sidebar') setPresetDrawer(open);
       else setHeaderPanel(panel, open);
+      if (open && id === 'btn-hamburger' && window.manticeVST3) {
+        if (panel === 'preset-sidebar') mobileActions.open = true;
+        window.manticeHostRefreshUserPresets();
+      }
     });
   }
 
@@ -12199,25 +12238,27 @@ function init() {
 
   // Export
   $('btn-export').addEventListener('click', doExportPreset);
-  if (!window.manticeVST3) $('btn-share').addEventListener('click', doSharePreset);
-  $('btn-gallery').addEventListener('click', openGallery);
+  if (!window.manticeVST3) {
+    $('btn-share').addEventListener('click', doSharePreset);
+    $('btn-gallery').addEventListener('click', openGallery);
+    $('gallery-close').addEventListener('click', () => { stopGalleryAudition(); closeGalleryDetail(); $('gallery-overlay').classList.remove('open'); });
+    $('gallery-overlay').addEventListener('click', (e) => {
+      if (e.target === $('gallery-overlay')) { stopGalleryAudition(); closeGalleryDetail(); $('gallery-overlay').classList.remove('open'); }
+    });
+    $('gallery-search').addEventListener('input', filterGallery);
+    $('gallery-sort').addEventListener('change', () => {
+      gallerySort = $('gallery-sort').value;
+      filterGallery();
+    });
+  }
   $('btn-restore').addEventListener('click', doRestore);
   $('btn-import-file').addEventListener('click', doImportPresetFile);
   $('import-preset-input').addEventListener('change', handleImportPresetFile);
 
-  // Gallery modal
+  // Generation candidates
   $('generation-candidates-close').addEventListener('click', closeGenerationCandidates);
   $('generation-candidates-overlay').addEventListener('click', event => {
     if (event.target === $('generation-candidates-overlay')) closeGenerationCandidates();
-  });
-  $('gallery-close').addEventListener('click', () => { stopGalleryAudition(); closeGalleryDetail(); $('gallery-overlay').classList.remove('open'); });
-  $('gallery-overlay').addEventListener('click', (e) => {
-    if (e.target === $('gallery-overlay')) { stopGalleryAudition(); closeGalleryDetail(); $('gallery-overlay').classList.remove('open'); }
-  });
-  $('gallery-search').addEventListener('input', filterGallery);
-  $('gallery-sort').addEventListener('change', () => {
-    gallerySort = $('gallery-sort').value;
-    filterGallery();
   });
 
   // Mood buttons

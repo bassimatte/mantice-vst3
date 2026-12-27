@@ -3,27 +3,25 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-from http.client import HTTPException
 import io
 import json
 import os
 from pathlib import Path
 import secrets
 import socket
+import sqlite3
 import sys
 import threading
-from urllib.error import HTTPError, URLError
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 import soundfile
 import uvicorn
-import yaml
 
 from engine import web_server as web
 from .automation import GLOBAL_CONTROLS, LAYER_CONTROLS
-from .community import CommunityCatalog
 from .program import ROOT, SAMPLES, atomic_bytes, default_params, factory_path, pack
+from . import user_presets
 
 
 EDITOR_ROUTES = {
@@ -78,12 +76,6 @@ def start_editor(program):
     origin = f"http://{address}"
     token = secrets.token_urlsafe(32)
     application = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    community = CommunityCatalog()
-
-    def gallery(snapshot):
-        return {"ok": True, "synced_at": snapshot["synced_at"],
-                "presets": [item["entry"] for item in snapshot["presets"].values()],
-                "fallbacks": sum(item["fallbacks"] for item in snapshot["presets"].values())}
 
     @application.middleware("http")
     async def authorize(request: Request, call_next):
@@ -140,42 +132,40 @@ def start_editor(program):
         entries = web._find_all_presets(include_community=False)
         for entry in entries:
             entry["path"] = Path(entry["path"]).relative_to(ROOT).as_posix()
-        for item in community.snapshot()["presets"].values():
-            name = item["entry"]["name"]
-            entries.append({"id": item["entry"]["id"], "name": name, "category": "community",
-                            "source": "community", "tags": []})
         return entries
 
-    @application.get("/api/gallery")
-    async def community_gallery():
-        return gallery(community.snapshot())
-
-    @application.get("/api/load-shared")
-    async def load_shared(id: str):
-        item = community.snapshot()["presets"].get(id)
-        if not item:
-            return JSONResponse({"ok": False, "error": "Community preset unavailable."}, status_code=404)
-        return {"ok": True, "params": item["params"]}
-
-    @application.post("/vst3/community/refresh")
-    async def refresh_community():
+    @application.get("/vst3/my-presets")
+    def my_presets():
         try:
-            return gallery(await asyncio.to_thread(community.refresh))
-        except HTTPError as exc:
-            return JSONResponse({"ok": False, "error": f"GitHub could not refresh the catalog (HTTP {exc.code})."},
-                                status_code=502)
-        except (URLError, TimeoutError, ConnectionError, HTTPException):
-            return JSONResponse({"ok": False, "offline": True, "error": "Could not reach the public catalog."},
-                                status_code=503)
-        except (OSError, ValueError, KeyError, TypeError, RecursionError, yaml.YAMLError) as exc:
-            return JSONResponse({"ok": False, "error": f"Refresh failed. {exc}"}, status_code=502)
+            return {"ok": True, "presets": user_presets.list_presets()}
+        except sqlite3.Error:
+            return {"ok": False, "error": "Could not read My Presets."}
+
+    @application.post("/vst3/my-presets")
+    async def save_my_preset(request: Request):
+        try:
+            body = bytearray()
+            async for chunk in request.stream():
+                if len(body) + len(chunk) > 2 * 1024 * 1024:
+                    return {"ok": False, "error": "This preset is too large to save."}
+                body.extend(chunk)
+            entry = await asyncio.to_thread(user_presets.save_preset, json.loads(body))
+            return {"ok": True, "preset": entry}
+        except (ValueError, KeyError, TypeError, OverflowError, RecursionError) as exc:
+            return {"ok": False, "error": str(exc)}
+        except (OSError, sqlite3.Error):
+            return {"ok": False, "error": "Could not write to My Presets."}
 
     @application.get("/api/preset/load")
-    async def preset(path: str):
+    def preset(path: str):
         try:
+            if path.startswith(user_presets.PRESET_PATH):
+                return {"ok": True, "saved": True, **user_presets.load_preset(path)}
             return {"ok": True, "params": web._preset_to_ui_params(web.load_preset(factory_path(path)))}
         except (ValueError, TypeError, OSError) as exc:
             return {"ok": False, "error": str(exc)}
+        except sqlite3.Error:
+            return {"ok": False, "error": "Could not read this saved preset."}
 
     @application.post("/vst3/import-sample")
     async def import_sample(request: Request):

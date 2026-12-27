@@ -12,7 +12,7 @@ Unzip the release, copy `MANTICE.vst3` to `~/Library/Audio/Plug-Ins/VST3/`, and 
 - DAW transport, MIDI gate and pitch, and free-run playback
 - Preset journeys, patch automation, and stereo effects
 - DAW project recall with imported samples and wavetables
-- Read-only community preset refresh with offline caching
+- Local My Presets library shared across DAW projects
 
 The macOS build is ad-hoc signed for local testing. It passed the Steinberg VST3 validator and the included audio and editor tests.
 

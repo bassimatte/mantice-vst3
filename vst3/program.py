@@ -30,7 +30,7 @@ DEFAULT_WAVETABLE = "wavetables/fm-table_sine-fm-saw-to-mild_designed_phaseplant
 
 def factory_path(value):
     path = (ROOT / str(value)).resolve()
-    if not any(path.is_relative_to(ROOT / folder) for folder in ("presets", "shared")):
+    if not path.is_relative_to(ROOT / "presets"):
         raise ValueError("Choose a factory preset or import a YAML file.")
     if path.suffix != ".yaml" or not path.is_file():
         raise ValueError("Preset file is unavailable.")
