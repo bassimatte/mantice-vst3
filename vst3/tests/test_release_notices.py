@@ -4,9 +4,34 @@ import unittest
 from unittest.mock import patch
 
 from vst3 import stage
+from vst3.tools.verify_preset_assets import verify
 
 
 class NoticeStagingTests(unittest.TestCase):
+    def test_only_reviewed_legacy_wavetables_ship(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp)
+            shared = app / "shared"
+            tables = shared / "wavetables"
+            stage.copy_tree(stage.ROOT / "shared/wavetables", tables)
+            verify(app)
+            for relative in ("shared/preset.yaml", "shared/manifest.json",
+                             "shared/wavetables/new.wav", "vst3/community.py"):
+                with self.subTest(relative=relative):
+                    extra = app / relative
+                    extra.parent.mkdir(exist_ok=True)
+                    extra.touch()
+                    with self.assertRaises(ValueError):
+                        verify(app)
+                    extra.unlink()
+            table = next(tables.glob("*.wav"))
+            table.write_bytes(b"modified")
+            with self.assertRaises(ValueError):
+                verify(app)
+            table.unlink()
+            with self.assertRaises(ValueError):
+                verify(app)
+
     def test_copies_project_upstream_and_wheel_notices(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -17,6 +42,11 @@ class NoticeStagingTests(unittest.TestCase):
             resources.mkdir()
             for relative, content in (
                 ("LICENSE", "Bassimat terms"),
+                ("AUDIO-CREDITS.md", "Audio rights"),
+                ("vst3/NATIVE-CODECS.md", "Rebuild"),
+                ("vst3/native-sources.tar.gz", "Source"),
+                ("vst3/requirements.txt", "Pins"),
+                ("docs/browser-audio/codecs/encoder-source.tar.gz", "WASM source"),
                 ("vst3/THIRD_PARTY_NOTICES.md", "Index"),
                 ("docs/browser-audio/codecs/NOTICES.txt", "Codec notice"),
                 ("sdk/LICENSE.txt", "SDK terms"),
@@ -33,6 +63,11 @@ class NoticeStagingTests(unittest.TestCase):
                 stage.stage_notices(resources, sdk, python_home, packages)
             notices = resources / "Notices"
             expected = {
+                "AUDIO-CREDITS.md": "Audio rights",
+                "NATIVE-CODECS.md": "Rebuild",
+                "native-sources.tar.gz": "Source",
+                "requirements.txt": "Pins",
+                "encoder-source.tar.gz": "WASM source",
                 "Bassimat Software License.txt": "Bassimat terms",
                 "Third-party notices.md": "Index",
                 "Steinberg VST3 SDK.txt": "SDK terms",
