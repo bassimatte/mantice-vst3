@@ -31,6 +31,11 @@ def stage_notices(resources, sdk, python_home, packages):
         raise ValueError(f"Missing CPython license: {license_file}")
     shutil.copy2(license_file, notices / "CPython.txt")
 
+    components = notices / "Python runtime"
+    if components.exists():
+        shutil.rmtree(components)
+    copy_tree(ROOT / "vst3/python-notices", components)
+
     package_notices = notices / "Python packages"
     if package_notices.exists():
         shutil.rmtree(package_notices)
