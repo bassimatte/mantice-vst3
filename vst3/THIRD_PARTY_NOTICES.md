@@ -16,7 +16,7 @@ In a packaged release, `LICENSE` and `NOTICES/` accompany `MANTICE.vst3`. The pl
 
 ## Audio library
 
-See [audio credits](https://github.com/bassimatte/mantice-vst3/blob/main/AUDIO-CREDITS.md), also packaged as AUDIO-CREDITS.md in Notices, and the per-file SHA-256 values in samples/manifest.json. Retain the historical CC0 record for AudioPapkin. Check the music-box composition and the five CarveToy project records before release. Earlier files retain their original terms. In particular, xpoki's recording requires attribution.
+See [audio credits](https://github.com/bassimatte/mantice-vst3/blob/main/AUDIO-CREDITS.md), also packaged as AUDIO-CREDITS.md in Notices, and the per-file SHA-256 values in samples/manifest.json. Retain the historical CC0 record for AudioPapkin. Matteo Bassi confirmed authorship of the five CarveToy renders listed in the audio credits. Review the music-box composition separately. Earlier files retain their original terms. In particular, xpoki's recording requires attribution.
 
 ## Release checklist: compiled dependencies
 
@@ -26,7 +26,7 @@ Before publishing the next ZIP, review the **actual staged bundle** and record a
 - `soundfile==0.13.1`: [Python wrapper](https://github.com/bastibe/python-soundfile) is BSD-3-Clause and typical platform wheels include [libsndfile](https://github.com/libsndfile/libsndfile), an LGPL library. Inspect the exact wheel for its native library and transitive codec licenses, preserve the original notices, and verify that the user can replace/relink the covered library as required. Review macOS signing implications; source, replacement and rebuild instructions must correspond to the actual distribution.
 - Inspect the numerical wheels (NumPy/SciPy) for bundled native BLAS/Fortran runtimes and their notices, and the managed CPython runtime for third-party native components. Copy full notices from each exact artifact; do not infer native dependency licenses solely from the top-level Python package metadata.
 - For shipped WebAssembly codecs, retain the exact upstream sources/build information and applicable license texts and provide the replacement/relinking materials required by their licenses (see `docs/browser-audio/codecs/NOTICES.txt`).
-- Check the audio credits and all bundled sample, impulse-response, factory and community preset assets. A future release must not include assets whose distribution rights cannot be established. Credit and link CC BY material, record modifications, and keep each asset's license separate.
+- Check the audio credits and all bundled samples, impulse responses and factory presets. Verify permission for community presets and their assets in both the offline bundle and the GitHub catalog used for refresh. For earlier submissions, check the original terms or obtain permission before including them in a plugin release. A future release must not include assets whose distribution rights cannot be established. Credit and link CC BY material, record modifications, and keep each asset's license separate.
 - Use `vst3/package.sh` after staging; extract the ZIP, confirm the root `LICENSE`, `NOTICES/` and bundle notices are present and readable. Match the archive to the source build and test installation and playback in the intended DAW. Do not publish until the exact distributed artifact has been reviewed.
 
 This is a release-preparation audit. Original published ZIPs are unchanged. The unresolved asset provenance and binary-specific licensing obligations must be resolved before the next release.
