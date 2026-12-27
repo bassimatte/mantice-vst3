@@ -18,7 +18,7 @@ The editor's Play and Stop buttons control audition through the same DAW output.
 
 Essentials includes the four Drone Studies and the **Night Crossing** Morphing Journey. The Studio Play view offers a preset-specific control when the patch has an eligible parameter. The plug-in uses MANTICE’s native Python DSP for all playback and DAW renders.
 
-DAW sessions store the patch, seed, automation curves, journey, output parameters, and any imported audio referenced by the patch or journey. The editor's Presets menu handles MANTICE YAML import and export. Use your DAW to bounce audio. MANTICE's per-user sample library lives under `~/Library/Application Support/MANTICE VST3/Library`. Freesound search and retrieval require network access and a `FREESOUND_API_KEY` in the host application's environment.
+DAW sessions store the patch, seed, automation curves, journey, output parameters, and any imported audio referenced by the patch or journey. The editor's Presets menu handles MANTICE YAML import and export. Use your DAW to bounce audio. MANTICE's per-user sample library lives under `~/Library/Application Support/MANTICE VST3/Library`. Freesound searches and pasted IDs use Mantice’s hosted search when online. The plugin retrieves CC0 audio directly from Freesound. To bypass the hosted search, set your own optional `FREESOUND_API_KEY` in the host environment.
 
 ## Host automation in Ableton Live
 

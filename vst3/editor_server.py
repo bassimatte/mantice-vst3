@@ -101,7 +101,7 @@ def start_editor(program):
         reply = await call_next(request)
         reply.headers["Content-Security-Policy"] = (
             "default-src 'self' blob: data:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; "
-            "style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; "
+            "style-src 'self' 'unsafe-inline'; connect-src 'self'; media-src 'self' blob: data: https://cdn.freesound.org; frame-ancestors 'none'; "
             "base-uri 'none'; object-src 'none'; form-action 'none'"
         )
         reply.headers["X-Content-Type-Options"] = "nosniff"
