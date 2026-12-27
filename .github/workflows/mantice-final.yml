@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    runs-on: macos-26
+    runs-on: macos-15
     outputs:
       digest: ${{ steps.archive.outputs.digest }}
     timeout-minutes: 40
