@@ -32,12 +32,16 @@ jobs:
           uv pip check --python .vst3-venv/bin/python
       - name: Build, ad-hoc sign and package
         run: |
-          vst3/build.sh "$RUNNER_TEMP/sdk" .vst3-venv/bin/python
+          vst3/build.sh "$RUNNER_TEMP/sdk" .vst3-venv/bin/python > "$RUNNER_TEMP/build.log" 2>&1 || {
+            tail -60 "$RUNNER_TEMP/build.log"
+            grep -Ei 'error:|failed|not found|fatal:|Error |no such file|AssertionError|Error:' "$RUNNER_TEMP/build.log" | tail -8 | while read -r line; do echo "::error::${line:0:200}"; done
+            exit 1
+          }
           vst3/package.sh vst3/build/VST3/Release/MANTICE.vst3 "$RUNNER_TEMP/MANTICE.zip"
           ditto -x -k "$RUNNER_TEMP/MANTICE.zip" "$RUNNER_TEMP/verify"
           bundle="$RUNNER_TEMP/verify/MANTICE.vst3"
           codesign --verify --deep --strict --verbose=2 "$bundle"
-          lipo -verify_arch arm64 "$bundle/Contents/MacOS/MANTICE"
+          lipo "$bundle/Contents/MacOS/MANTICE" -verify_arch arm64
           cmp LICENSE "$RUNNER_TEMP/verify/LICENSE"
           diff -qr "$bundle/Contents/Resources/Notices" "$RUNNER_TEMP/verify/NOTICES"
           python3 vst3/tools/verify_preset_assets.py "$bundle/Contents/Resources/Mantice"
@@ -52,3 +56,22 @@ jobs:
       - name: Check preset playback and notices
         if: always() && env.BUNDLE != ''
         run: .vst3-venv/bin/python -m unittest -v vst3.tests.test_worker vst3.tests.test_release_notices test_audio_rights
+      - name: Audit the extracted runtime and round-trip four audio formats
+        if: always() && env.BUNDLE != ''
+        run: |
+          runtime="$BUNDLE/Contents/Resources/Python"
+          "$runtime/bin/python3.12" -I -B .github/check-bundled-codecs.py
+          find "$runtime" -type f \( -name '*.dylib' -o -name '*.so' \) -print0 | while IFS= read -r -d '' lib; do
+            lipo "$lib" -verify_arch arm64
+            otool -L "$lib" | tail -n +2 | awk '{print $1}' | grep -E '^/(Users/|opt/|usr/local/)' && { echo "::error::Nonportable runtime dependency in $(basename "$lib")"; exit 1; }
+            true
+          done
+      - name: Rebuild LGPL codecs from packaged sources and exercise re-signed copy
+        if: always() && env.BUNDLE != ''
+        run: |
+          bash .github/replace-codecs.sh > "$RUNNER_TEMP/replace.log" 2>&1 || {
+            tail -90 "$RUNNER_TEMP/replace.log"
+            grep -Ei 'error:|failed|not found|fatal:|Error |no such file|AssertionError|Error:' "$RUNNER_TEMP/replace.log" | tail -8 | while read -r line; do echo "::error::${line:0:200}"; done
+            exit 1
+          }
+          tail -20 "$RUNNER_TEMP/replace.log"
