@@ -16,7 +16,7 @@ In a packaged release, `LICENSE` and `NOTICES/` accompany `MANTICE.vst3`. The pl
 
 ## Audio library
 
-See [audio credits](https://github.com/bassimatte/mantice-vst3/blob/main/AUDIO-CREDITS.md), also packaged as AUDIO-CREDITS.md in Notices, and the per-file SHA-256 values in samples/manifest.json. Check the music-box composition, archived metal recording evidence and the five CarveToy renders before release. Earlier files retain their original terms. In particular, xpoki's recording requires attribution.
+See [audio credits](https://github.com/bassimatte/mantice-vst3/blob/main/AUDIO-CREDITS.md), also packaged as AUDIO-CREDITS.md in Notices, and the per-file SHA-256 values in samples/manifest.json. Retain the historical CC0 record for AudioPapkin. Check the music-box composition and the five CarveToy project records before release. Earlier files retain their original terms. In particular, xpoki's recording requires attribution.
 
 ## Release checklist: compiled dependencies
 
