@@ -17,5 +17,5 @@ scipy==1.17.1
 soundfile==0.13.1
 starlette==1.11.2
 typing-extensions==4.16.0
-typing-inspection==0.4.2
+typing-inspection==0.4.4
 uvicorn==0.42.0
