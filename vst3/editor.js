@@ -3,8 +3,7 @@
   const post = message => window.webkit.messageHandlers.mantice.postMessage(message);
   const modes = ['Transport', 'MIDI', 'Free Run'];
   let restoring = true;
-  let galleryUpdate;
-  let galleryLastRefresh;
+  let presetListRequest = 0;
   let audition = false;
   let blockedUntil = 0;
   let playingRequest = 0;
@@ -217,9 +216,7 @@
       const response = await fetch('/vst3/current');
       const saved = await response.json();
       load(saved.params, saved.presetPath);
-      currentSeed = saved.seed ?? 42;
-      $('seed-value').value = currentSeed;
-      setToggle('seed-lock', !!saved.seedLocked);
+      window.manticeHostApplyPresetSeed(saved);
       if (Number.isFinite(saved.crossfade)) $('live-xfade').value = saved.crossfade;
       if (saved.rows) {
         const configured = [...(saved.journey?.steps || [])];
@@ -237,6 +234,13 @@
     } finally {
       restoring = false;
     }
+    await window.manticeHostRefreshUserPresets();
+  };
+
+  window.manticeHostApplyPresetSeed = ({seed, seedLocked}) => {
+    currentSeed = seed ?? 42;
+    $('seed-value').value = currentSeed;
+    setToggle('seed-lock', !!seedLocked);
   };
 
   window.manticeHostNewSeed = () => {
@@ -269,9 +273,8 @@
   };
 
   window.manticeHostAudition = async preset => {
-    const params = preset.params || (await api('/api/load-shared?id=' + encodeURIComponent(preset.id)))?.params;
-    if (!params) return status('Preset unavailable');
-    load(params);
+    if (!preset.params) return status('Preset unavailable');
+    load(preset.params);
     await window.manticeHostPlay({seed: preset.previewSeed, restart: true});
   };
 
@@ -285,68 +288,92 @@
     downloadAudio(await response.blob(), (currentParams.name || 'MANTICE') + '.yaml');
   };
 
-  function showCommunityCatalog(result) {
-    if (!result?.ok || !Array.isArray(result.presets)) {
-      throw Error(result?.error || 'Community presets unavailable.');
-    }
-
-    if (!galleryLoaded || JSON.stringify(galleryPresets) !== JSON.stringify(result.presets)) {
-      const selectedId = selectedGalleryPreset?.id;
-      galleryPresets = result.presets;
-      galleryLoaded = true;
-      const others = allPresets.filter(preset => preset.source !== 'community');
-      allPresets = others.concat(galleryPresets.map(({id, name}) => ({id, name, category: 'community', source: 'community'})));
-      buildTagFilter();
-      renderPresetList();
-      filterGallery();
-      if (selectedId) {
-        const preset = galleryPresets.find(item => item.id === selectedId);
-        if (preset) openGalleryDetail(preset, document.querySelector(`.gallery-card[data-id="${CSS.escape(selectedId)}"]`));
-        else closeGalleryDetail();
-      }
-    }
-
-    const synced = new Date(result.synced_at ?? NaN);
-    galleryLastRefresh = Number.isFinite(synced.getTime()) ? synced.toLocaleString() : null;
-    $('vst3-community-last-refresh').textContent = 'Last refreshed: ' + (galleryLastRefresh || 'Never');
-    $('vst3-community-fallbacks').textContent = result.fallbacks
-      ? 'Some presets use the bundled singing bowl for unavailable samples.' : '';
+  function setUserPresets(presets) {
+    const official = allPresets.filter(preset => preset.source !== 'local');
+    allPresets = official.concat(presets.sort((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path)));
+    renderPresetList();
   }
 
-  window.manticeHostGallery = (manual = false) => {
-    if (galleryUpdate) return galleryUpdate;
-    const button = $('vst3-refresh-community');
-    const offline = $('vst3-community-offline');
-    const message = $('vst3-community-message');
-    button.disabled = true;
-
-    galleryUpdate = (async () => {
-      try {
-        // Paint the local catalog before opening a network request. Reopening
-        // during a pending check uses the same in-flight refresh.
-        if (!manual || !galleryLoaded) {
-          const cached = await api('/api/gallery');
-          if (cached?.ok) showCommunityCatalog(cached);
-        }
-        message.textContent = manual ? 'Refreshing public presets…' : 'Checking for preset updates…';
-        const result = await api('/vst3/community/refresh', {method: 'POST'});
-        offline.hidden = result?.offline !== true;
-        if (!offline.hidden && galleryLoaded) {
-          message.textContent = galleryLastRefresh ? 'Showing cached presets.' : 'Showing bundled presets.';
-          return;
-        }
-        showCommunityCatalog(result);
-        message.textContent = '';
-      } catch (error) {
-        message.textContent = error.message;
-        if (!galleryLoaded) $('gallery-grid').textContent = 'Community presets unavailable.';
-      } finally {
-        galleryUpdate = null;
-        button.disabled = false;
-      }
-    })();
-    return galleryUpdate;
+  window.manticeHostRefreshUserPresets = async () => {
+    const request = ++presetListRequest;
+    const result = await api('/vst3/my-presets');
+    if (request !== presetListRequest) return;
+    if (!result.ok) return status('Could not read My Presets.');
+    const saved = allPresets.filter(preset => preset.source === 'local');
+    if (saved.length !== result.presets.length ||
+        result.presets.some(entry => !saved.some(p => p.path === entry.path && p.name === entry.name))) {
+      setUserPresets(result.presets);
+    }
   };
+
+  function bindSavePreset() {
+    const dialog = $('save-preset-dialog');
+    const form = $('save-preset-form');
+    const name = $('save-preset-name');
+    const save = $('confirm-save-preset');
+    const update = $('update-saved-preset');
+    const cancel = $('cancel-save-preset');
+    const error = $('save-preset-error');
+    let existing;
+    let saving = false;
+
+    $('btn-save-preset').onclick = () => {
+      if (!currentParams) return status('Load a preset first.');
+      existing = allPresets.find(p => p.path === currentPresetPath && p.source === 'local');
+      name.value = (currentParams.name || 'Untitled').slice(0, 120);
+      save.textContent = existing ? 'Save as New' : 'Save Preset';
+      update.hidden = !existing;
+      error.hidden = true;
+      dialog.showModal();
+      name.select();
+    };
+    cancel.onclick = () => dialog.close();
+    dialog.oncancel = event => {
+      if (saving) event.preventDefault();
+    };
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (saving) return;
+      const snapshot = currentParams;
+      const data = {
+        name: name.value.trim(), params: collectParams(),
+        seed: selectedSeed(), seedLocked: $('seed-lock').dataset.state === '1',
+      };
+      if (event.submitter === update && existing) data.path = existing.path;
+      if (!data.name) {
+        error.textContent = 'Enter a preset name.';
+        error.hidden = false;
+        name.focus();
+        return;
+      }
+      saving = true;
+      for (const control of [name, save, update, cancel]) control.disabled = true;
+      error.hidden = true;
+      try {
+        const result = await api('/vst3/my-presets', {
+          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)
+        });
+        if (!result.ok) throw Error(result.error);
+        const saved = result.preset;
+        ++presetListRequest;
+        if (snapshot === currentParams) {
+          currentParams.name = saved.name;
+          currentPresetPath = saved.path;
+          markClean();
+          updateNowPlaying();
+        }
+        setUserPresets(allPresets.filter(p => p.source === 'local' && p.path !== saved.path).concat(saved));
+        dialog.close();
+        status('Saved to My Presets: ' + saved.name);
+      } catch (failure) {
+        error.textContent = failure.message || 'Could not save this preset.';
+        error.hidden = false;
+      } finally {
+        saving = false;
+        for (const control of [name, save, update, cancel]) control.disabled = false;
+      }
+    };
+  }
 
   window.manticeHostSampleImport = (selector, layer) => {
     const file = document.createElement('input');
@@ -444,7 +471,7 @@
     const durationRow = duration.closest('.settings-row');
     durationRow.querySelector('label').textContent = 'Automation duration';
     $('vst3-playback-settings').append(durationRow);
-    $('vst3-refresh-community').onclick = () => window.manticeHostGallery(true);
+    bindSavePreset();
     duration.addEventListener('change', () => window.manticeHostSync());
   };
 

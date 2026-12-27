@@ -14,7 +14,7 @@ Unzip the release, copy `MANTICE.vst3` to `~/Library/Audio/Plug-Ins/VST3/`, and 
 - DAW transport, MIDI gate and pitch, and free-run playback
 - Preset journeys, patch automation, and stereo effects
 - DAW project recall with imported samples and wavetables
-- Read-only community preset refresh with offline caching
+- Local My Presets library shared across DAW projects
 
 The macOS build is ad-hoc signed for local testing. It passed the Steinberg VST3 validator and the included audio and editor tests.
 
@@ -30,8 +30,6 @@ See the [third-party notice index](vst3/THIRD_PARTY_NOTICES.md). Future release 
 
 See [audio credits](AUDIO-CREDITS.md) before sharing music or distributing files. Review each render before filling the blank license field in Freesound metadata. Never assume a preset or exported recording is CC0.
 
-### Publishing contributions (mantice-1.0)
+### My Presets and older projects
 
-The publishing dialog asks contributors to agree to the following terms. They apply only to new submissions where accepted. Existing contributions retain their original terms.
-
-> Only share material you have permission to publish. I authorize Bassimat to host, copy, adapt and redistribute my contributions to this preset and its included wavetables worldwide, without royalties, in Mantice web and plugin releases. I allow users to modify them in Mantice and release their original music commercially without mandatory credit to me. I retain ownership. Separate third-party terms still apply.
+Starting with 1.4.0, My Presets saves patches locally on your Mac. The plugin no longer includes the community preset catalog or refreshes it from GitHub. Nine wavetables remain available for projects saved with earlier versions. Older community presets remain in the source repository for compatibility tests and retain their original terms. [Mantice Web contribution terms](https://github.com/bassimatte/mantice#publishing-contributions-mantice-10) apply only when accepted.

@@ -54,7 +54,7 @@ AudioPapkin’s metal_resonance.ogg matches the original HQ Ogg preview of Closi
 
 Matteo Bassi (Bassimat) confirmed that he created all five wavetables listed below with CarveToy. [Section 4 of the CarveToy terms](https://www.carvetoy.online/terms) says creators retain rights to their renders. Mantice includes these sounds in its web and plugin libraries. No CC0 dedication is made here.
 
-The community presets using these sounds have separate authors. Credit for the wavetables does not transfer rights in the preset arrangements. The [contribution terms](README.md#publishing-contributions-mantice-10) apply only where a contributor has accepted them.
+The community preset names below document earlier uses. From 1.4.0 the plugin retains nine shared wavetables for [older DAW projects](README.md#my-presets-and-older-projects). The preset arrangements have separate authors and retain their original terms.
 
 | Render | Import record and affected presets |
 |---|---|

@@ -93,7 +93,8 @@ def stage(bundle, sdk, site, signing_identity):
     if missing := requirements - installed:
         raise ValueError("Missing runtime packages: " + ", ".join(sorted(missing)))
 
-    for relative in ("engine", "presets", "samples", "shared", "documentation/browser_audio_reference",
+    # Keep the audio assets referenced by older DAW projects without bundling the public presets.
+    for relative in ("engine", "presets", "samples", "shared/wavetables", "documentation/browser_audio_reference",
                      "docs/browser-audio/codecs"):
         # Do not distribute local imports, cached downloads or acquisition scripts.
         exclusions = ("*.py", "freesound_cache", "local") if relative == "samples" else ()

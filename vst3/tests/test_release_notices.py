@@ -4,9 +4,34 @@ import unittest
 from unittest.mock import patch
 
 from vst3 import stage
+from vst3.tools.verify_preset_assets import verify
 
 
 class NoticeStagingTests(unittest.TestCase):
+    def test_only_reviewed_legacy_wavetables_ship(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp)
+            shared = app / "shared"
+            tables = shared / "wavetables"
+            stage.copy_tree(stage.ROOT / "shared/wavetables", tables)
+            verify(app)
+            for relative in ("shared/preset.yaml", "shared/manifest.json",
+                             "shared/wavetables/new.wav", "vst3/community.py"):
+                with self.subTest(relative=relative):
+                    extra = app / relative
+                    extra.parent.mkdir(exist_ok=True)
+                    extra.touch()
+                    with self.assertRaises(ValueError):
+                        verify(app)
+                    extra.unlink()
+            table = next(tables.glob("*.wav"))
+            table.write_bytes(b"modified")
+            with self.assertRaises(ValueError):
+                verify(app)
+            table.unlink()
+            with self.assertRaises(ValueError):
+                verify(app)
+
     def test_copies_project_upstream_and_wheel_notices(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

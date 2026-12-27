@@ -30,6 +30,7 @@ cmp "$here/../docs/browser-audio/codecs/encoder-source.tar.gz" "$bundle/Contents
 cmp "$here/../AUDIO-CREDITS.md" "$notices/AUDIO-CREDITS.md"
 cmp "$here/../LICENSE" "$notices/Bassimat Software License.txt"
 [[ -d "$notices/Python packages" ]]
+python3 "$here/tools/verify_preset_assets.py" "$bundle/Contents/Resources/Mantice"
 codesign --verify --deep --strict "$bundle"
 
 work=$(mktemp -d)
