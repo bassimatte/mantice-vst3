@@ -1,0 +1,54 @@
+name: Verify Mantice 1.4.0 on Apple Silicon
+on:
+  push:
+    branches: [codex/mantice-140-macos-check]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare Apple Silicon tools
+        run: |
+          test "$(uname -m)" = arm64
+          sw_vers
+          xcodebuild -version
+          python3 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/pip" install uv==0.13.9 'cmake>=3.25,<4' ninja
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+          git clone --depth 1 --branch v3.8.0_build_66 --recurse-submodules --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/sdk"
+          test "$(git -C "$RUNNER_TEMP/sdk" rev-parse HEAD)" = 9fad9770f2ae8542ab1a548a68c1ad1ac690abe0
+      - name: Install exact runtime
+        run: |
+          uv venv --python 3.12.16 --managed-python .vst3-venv
+          uv pip install --only-binary :all: --python .vst3-venv/bin/python -r vst3/requirements.txt
+          uv pip check --python .vst3-venv/bin/python
+      - name: Build, ad-hoc sign and package
+        run: |
+          vst3/build.sh "$RUNNER_TEMP/sdk" .vst3-venv/bin/python
+          vst3/package.sh vst3/build/VST3/Release/MANTICE.vst3 "$RUNNER_TEMP/MANTICE.zip"
+          ditto -x -k "$RUNNER_TEMP/MANTICE.zip" "$RUNNER_TEMP/verify"
+          bundle="$RUNNER_TEMP/verify/MANTICE.vst3"
+          codesign --verify --deep --strict --verbose=2 "$bundle"
+          lipo -verify_arch arm64 "$bundle/Contents/MacOS/MANTICE"
+          cmp LICENSE "$RUNNER_TEMP/verify/LICENSE"
+          diff -qr "$bundle/Contents/Resources/Notices" "$RUNNER_TEMP/verify/NOTICES"
+          python3 vst3/tools/verify_preset_assets.py "$bundle/Contents/Resources/Mantice"
+          echo "BUNDLE=$bundle" >> "$GITHUB_ENV"
+          echo "MANTICE_VST3_DATA=$RUNNER_TEMP/fixtures" >> "$GITHUB_ENV"
+      - name: Steinberg validator
+        run: vst3/build/bin/Release/validator "$BUNDLE"
+      - name: Audio, MIDI, automation and state recall
+        run: vst3/build/mantice_smoke "$BUNDLE"
+      - name: Editor and preset storage
+        run: vst3/build/mantice_smoke "$BUNDLE" --editor
+      - name: Check preset playback and notices
+        if: always() && env.BUNDLE != ''
+        run: .vst3-venv/bin/python -m unittest -v vst3.tests.test_worker vst3.tests.test_release_notices test_audio_rights
