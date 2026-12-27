@@ -39,3 +39,10 @@ for fmt in ('WAV', 'FLAC', 'OGG', 'MP3'):
     assert rate == 48000 and abs(len(y)-48000) < 4000
     assert np.isfinite(y).all() and .1 < np.max(np.abs(y)) < .5
     print(fmt, len(y), 'frames, peak', float(np.max(np.abs(y))))
+
+for name in ('numpy', 'scipy', 'soundfile', 'lameenc'):
+    wheel = md.distribution(name).read_text('WHEEL')
+    print(name, [line for line in wheel.splitlines() if line.startswith('Tag:')])
+    if name in ('numpy','scipy'):
+        assert 'macosx_14_0_arm64' in wheel
+print('Dynamic libraries:', sorted(p.name for p in root.rglob('*.dylib')))

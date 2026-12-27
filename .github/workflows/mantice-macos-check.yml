@@ -42,6 +42,11 @@ jobs:
           bundle="$RUNNER_TEMP/verify/MANTICE.vst3"
           codesign --verify --deep --strict --verbose=2 "$bundle"
           lipo "$bundle/Contents/MacOS/MANTICE" -verify_arch arm64
+          shasum -a 256 "$RUNNER_TEMP/MANTICE.zip"
+          vtool -show-build "$bundle/Contents/MacOS/MANTICE"
+          diff -qr vst3/python-notices "$RUNNER_TEMP/verify/NOTICES/Python runtime"
+          test "$(find "$bundle/Contents/Resources/Mantice/presets" -name '*.yaml' | wc -l)" -eq 74
+          test -z "$(find "$bundle" -name '*.sqlite3' -o -name '.env')"
           cmp LICENSE "$RUNNER_TEMP/verify/LICENSE"
           diff -qr "$bundle/Contents/Resources/Notices" "$RUNNER_TEMP/verify/NOTICES"
           python3 vst3/tools/verify_preset_assets.py "$bundle/Contents/Resources/Mantice"
