@@ -33,3 +33,7 @@ See [audio credits](AUDIO-CREDITS.md) before sharing music or distributing files
 ### My Presets and older projects
 
 Starting with 1.4.0, My Presets saves patches locally on your Mac. The plugin no longer includes the community preset catalog or refreshes it from GitHub. Nine wavetables remain available for projects saved with earlier versions. Older community presets remain in the source repository for compatibility tests and retain their original terms. [Mantice Web contribution terms](https://github.com/bassimatte/mantice#publishing-contributions-mantice-10) apply only when accepted.
+
+## Listening guides and FAQs
+
+- [Mantice VST3 · VST3](https://bassimatte.github.io/guides/mantice-vst3/)
