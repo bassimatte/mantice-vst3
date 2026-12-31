@@ -452,6 +452,14 @@ void testEditor(Host& host) {
     evaluate(web, @"document.getElementById('btn-header-stop').click()");
     require(waitForEditor(web, @"window.auditionTest === false"),
             "The Studio header did not stop native audition");
+    require(waitForEditor(web, @"(() => {"
+        "const base = 'https://cdn.freesound.org/previews/123/123456_99-hq.';"
+        "const preview = window.manticeHostPreviewURL;"
+        "const legacy = {canPlayType: () => ''};"
+        "return preview(base+'ogg',legacy) === base+'mp3'"
+        " && preview(base+'ogg',{canPlayType: () => 'probably'}) === base+'ogg'"
+        " && preview(base+'mp3',legacy) === base+'mp3';})()"),
+            "The Freesound editor chose an incompatible preview format");
     require(view->removed() == kResultOk, "Editor did not detach");
     host.controller->setComponentHandler(nullptr);
     [window orderOut:nil];

@@ -375,6 +375,16 @@
     };
   }
 
+  // Older WebKit cannot decode Vorbis. Freesound pairs its HQ OGG and MP3
+  // previews under the same sound and uploader IDs. Only audition changes.
+  window.manticeHostPreviewURL = (url, player) => {
+    if (/^https:\/\/cdn\.freesound\.org\/previews\/\d+\/\d+_\d+-hq\.ogg$/.test(url)
+        && !player.canPlayType('audio/ogg; codecs="vorbis"')) {
+      return url.slice(0, -3) + 'mp3';
+    }
+    return url;
+  };
+
   window.manticeHostSampleImport = (selector, layer) => {
     const file = document.createElement('input');
     file.type = 'file';

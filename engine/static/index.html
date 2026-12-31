@@ -5606,7 +5606,16 @@ function doRemoveLayer() {
   markDirty();
 }
 
+let fsPreview = null;
+function stopFreesoundPreview() {
+  if (!fsPreview) return;
+  fsPreview.audio.pause();
+  fsPreview.button.textContent = '▶';
+  fsPreview = null;
+}
+
 function showLayerParams(layer) {
+  stopFreesoundPreview();
   if (!layer) { $('layer-params').innerHTML = ''; return; }
   const isMuted = layer.muted === true;
   const layerType = layer.type || 'fm';
@@ -6522,7 +6531,6 @@ function showLayerParams(layer) {
     }
 
     // ── Freesound search panel ────────────────────────────────────────────────
-    let _fsPreviewAudio = null;
     const fsOpenBtn = $('fs-open-btn');
     const fsPanel   = $('fs-panel');
     const fsQueryEl = $('fs-query');
@@ -6536,6 +6544,7 @@ function showLayerParams(layer) {
         fsPanel.style.display = open ? '' : 'none';
         fsOpenBtn.style.background = open ? 'var(--accent)' : 'var(--bg)';
         fsOpenBtn.style.color = open ? '#000' : 'var(--accent)';
+        if (!open) stopFreesoundPreview();
         if (open && fsQueryEl) fsQueryEl.focus();
       });
     }
@@ -6573,6 +6582,7 @@ function showLayerParams(layer) {
     async function runFreesoundSearch() {
       const q = fsQueryEl?.value?.trim();
       if (!q) return;
+      stopFreesoundPreview();
       fsStatus.textContent = 'Searching… The first search may take a few seconds.';
       fsResults.innerHTML = '';
       try {
@@ -6600,19 +6610,30 @@ function showLayerParams(layer) {
         // Preview buttons
         fsResults.querySelectorAll('.fs-preview-btn').forEach(btn => {
           btn.addEventListener('click', () => {
-            if (_fsPreviewAudio) { _fsPreviewAudio.pause(); _fsPreviewAudio = null; }
-            _fsPreviewAudio = new Audio(btn.dataset.url);
-            _fsPreviewAudio.play().catch(() => {});
-            fsResults.querySelectorAll('.fs-preview-btn').forEach(b => b.textContent = '▶');
+            const stopping = fsPreview?.button === btn;
+            stopFreesoundPreview();
+            if (stopping) return;
+            const audio = new Audio();
+            fsPreview = { audio, button: btn };
+            audio.src = window.manticeVST3
+              ? window.manticeHostPreviewURL(btn.dataset.url, audio) : btn.dataset.url;
             btn.textContent = '⏹';
-            _fsPreviewAudio.onended = () => { btn.textContent = '▶'; _fsPreviewAudio = null; };
+            fsStatus.textContent = `${data.results.length} results (CC0):`;
+            const finish = failed => {
+              if (fsPreview?.audio !== audio) return;
+              stopFreesoundPreview();
+              if (failed) fsStatus.textContent = 'Preview unavailable. Try again or import the sound.';
+            };
+            audio.onended = () => finish(false);
+            audio.onerror = () => finish(true);
+            audio.play().catch(() => finish(true));
           });
         });
 
         // Use buttons — cache on server then add to select
         fsResults.querySelectorAll('.fs-use-btn').forEach(btn => {
           btn.addEventListener('click', async () => {
-            if (_fsPreviewAudio) { _fsPreviewAudio.pause(); _fsPreviewAudio = null; }
+            stopFreesoundPreview();
             btn.textContent = '⏳';
             btn.disabled = true;
             try {
@@ -6669,6 +6690,7 @@ function showLayerParams(layer) {
       // Extract numeric ID from URL or bare number
       const m = input.match(/^(?:https?:\/\/(?:www\.)?freesound\.org\/(?:people\/[^/]+\/)?(?:sounds|s)\/)?([1-9]\d{0,11})\/?(?:[?#].*)?$/i);
       if (!m) { fsStatus.textContent = 'Could not find a Freesound ID in that input.'; return; }
+      stopFreesoundPreview();
       const soundId = m[1];
       fsStatus.textContent = `Loading sound #${soundId}…`;
       if (fsUrlLoadBtn) { fsUrlLoadBtn.textContent = '⏳'; fsUrlLoadBtn.disabled = true; }
