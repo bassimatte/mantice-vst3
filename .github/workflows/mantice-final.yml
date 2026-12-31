@@ -1,7 +1,7 @@
 name: Build and verify Mantice 1.5.0 for the existing release draft
 on:
   push:
-    branches: [codex/mantice-v150-final]
+    branches: [codex/mantice-150-final]
 permissions:
   contents: read
 jobs:
