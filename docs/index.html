@@ -5606,7 +5606,16 @@ function doRemoveLayer() {
   markDirty();
 }
 
+let fsPreview = null;
+function stopFreesoundPreview() {
+  if (!fsPreview) return;
+  fsPreview.audio.pause();
+  fsPreview.button.textContent = '▶';
+  fsPreview = null;
+}
+
 function showLayerParams(layer) {
+  stopFreesoundPreview();
   if (!layer) { $('layer-params').innerHTML = ''; return; }
   const isMuted = layer.muted === true;
   const layerType = layer.type || 'fm';
@@ -6522,7 +6531,6 @@ function showLayerParams(layer) {
     }
 
     // ── Freesound search panel ────────────────────────────────────────────────
-    let _fsPreviewAudio = null;
     const fsOpenBtn = $('fs-open-btn');
     const fsPanel   = $('fs-panel');
     const fsQueryEl = $('fs-query');
@@ -6536,13 +6544,17 @@ function showLayerParams(layer) {
         fsPanel.style.display = open ? '' : 'none';
         fsOpenBtn.style.background = open ? 'var(--accent)' : 'var(--bg)';
         fsOpenBtn.style.color = open ? '#000' : 'var(--accent)';
+        if (!open) stopFreesoundPreview();
         if (open && fsQueryEl) fsQueryEl.focus();
       });
     }
 
     if (pagesBuild && fsPanel) {
       const label = document.createElement('label');
-      label.textContent = 'Freesound API token for this session ';
+      const options = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = pagesBuild.shareOrigin ? 'Use a personal Freesound token (optional)' : 'Set a Freesound token';
+      label.textContent = 'Sent directly to Freesound for this session. Clear to reset. ';
       const credential = document.createElement('input');
       credential.type = 'password';
       credential.autocomplete = 'off';
@@ -6550,14 +6562,28 @@ function showLayerParams(layer) {
         const {setFreesoundToken} = await import('./browser-audio/pages-freesound.mjs');
         setFreesoundToken(credential.value);
       });
+      const clear = document.createElement('button');
+      clear.type = 'button';
+      clear.textContent = 'Clear token';
+      clear.addEventListener('click', async () => {
+        credential.value = '';
+        const {setFreesoundToken} = await import('./browser-audio/pages-freesound.mjs');
+        setFreesoundToken('');
+        fsStatus.textContent = 'Personal token cleared.';
+      });
       label.append(credential);
-      fsPanel.prepend(label);
+      options.open = !pagesBuild.shareOrigin;
+      options.append(summary, label, clear);
+      const note = document.createElement('div');
+      note.textContent = pagesBuild.shareOrigin ? 'Search CC0 via Mantice. Audio downloads directly from Freesound.' : '';
+      fsPanel.prepend(note, options);
     }
 
     async function runFreesoundSearch() {
       const q = fsQueryEl?.value?.trim();
       if (!q) return;
-      fsStatus.textContent = 'Searching…';
+      stopFreesoundPreview();
+      fsStatus.textContent = 'Searching… The first search may take a few seconds.';
       fsResults.innerHTML = '';
       try {
         let data;
@@ -6566,7 +6592,7 @@ function showLayerParams(layer) {
           data = await searchFreesound(q);
         } else {
           const res = await fetch(apiUrl(`/api/freesound/search?q=${encodeURIComponent(q)}&page_size=10`));
-          if (!res.ok) { fsStatus.textContent = `Server error ${res.status}`; return; }
+          if (!res.ok) { fsStatus.textContent = res.status === 429 ? 'Search limit reached. Try later.' : 'Freesound search unavailable. Try again later.'; return; }
           data = await res.json();
         }
         if (!data.ok) { fsStatus.textContent = `Error: ${data.error || 'unknown'}`; return; }
@@ -6584,19 +6610,30 @@ function showLayerParams(layer) {
         // Preview buttons
         fsResults.querySelectorAll('.fs-preview-btn').forEach(btn => {
           btn.addEventListener('click', () => {
-            if (_fsPreviewAudio) { _fsPreviewAudio.pause(); _fsPreviewAudio = null; }
-            _fsPreviewAudio = new Audio(btn.dataset.url);
-            _fsPreviewAudio.play().catch(() => {});
-            fsResults.querySelectorAll('.fs-preview-btn').forEach(b => b.textContent = '▶');
+            const stopping = fsPreview?.button === btn;
+            stopFreesoundPreview();
+            if (stopping) return;
+            const audio = new Audio();
+            fsPreview = { audio, button: btn };
+            audio.src = window.manticeVST3
+              ? window.manticeHostPreviewURL(btn.dataset.url, audio) : btn.dataset.url;
             btn.textContent = '⏹';
-            _fsPreviewAudio.onended = () => { btn.textContent = '▶'; _fsPreviewAudio = null; };
+            fsStatus.textContent = `${data.results.length} results (CC0):`;
+            const finish = failed => {
+              if (fsPreview?.audio !== audio) return;
+              stopFreesoundPreview();
+              if (failed) fsStatus.textContent = 'Preview unavailable. Try again or import the sound.';
+            };
+            audio.onended = () => finish(false);
+            audio.onerror = () => finish(true);
+            audio.play().catch(() => finish(true));
           });
         });
 
         // Use buttons — cache on server then add to select
         fsResults.querySelectorAll('.fs-use-btn').forEach(btn => {
           btn.addEventListener('click', async () => {
-            if (_fsPreviewAudio) { _fsPreviewAudio.pause(); _fsPreviewAudio = null; }
+            stopFreesoundPreview();
             btn.textContent = '⏳';
             btn.disabled = true;
             try {
@@ -6651,8 +6688,9 @@ function showLayerParams(layer) {
       const input = rawInput.trim();
       if (!input) return;
       // Extract numeric ID from URL or bare number
-      const m = input.match(/(\d{5,})/);
+      const m = input.match(/^(?:https?:\/\/(?:www\.)?freesound\.org\/(?:people\/[^/]+\/)?(?:sounds|s)\/)?([1-9]\d{0,11})\/?(?:[?#].*)?$/i);
       if (!m) { fsStatus.textContent = 'Could not find a Freesound ID in that input.'; return; }
+      stopFreesoundPreview();
       const soundId = m[1];
       fsStatus.textContent = `Loading sound #${soundId}…`;
       if (fsUrlLoadBtn) { fsUrlLoadBtn.textContent = '⏳'; fsUrlLoadBtn.disabled = true; }

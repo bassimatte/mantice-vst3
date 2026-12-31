@@ -16,7 +16,11 @@ Unzip the release, copy `MANTICE.vst3` to `~/Library/Audio/Plug-Ins/VST3/`, and 
 - DAW project recall with imported samples and wavetables
 - Local My Presets library shared across DAW projects
 
-The macOS build is ad-hoc signed for local testing. It passed the Steinberg VST3 validator and the included audio and editor tests.
+The macOS build is ad-hoc signed for local testing. Check the release notes for the version you installed.
+
+### Freesound in v1.5.0
+
+Open a granular layer, click the magnifying glass and search for *rain*. Preview a CC0 recording, then click the checkmark to use it. You can also paste a Freesound link or ID. The editor uses [Mantice’s hosted search](vst3/README.md#freesound-search) without requiring a personal API key. Version 1.4.0 still needs a personal key for searches.
 
 [Build instructions and usage guide](vst3/README.md) · [Original MANTICE project](https://github.com/bassimatte/mantice) · [Upstream documentation](README.upstream.md)
 
