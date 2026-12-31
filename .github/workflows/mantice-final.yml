@@ -1,0 +1,139 @@
+name: Build and verify Mantice 1.5.0 for the existing release draft
+on:
+  push:
+    branches: [codex/mantice-v150-final]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-26
+    outputs:
+      digest: ${{ steps.archive.outputs.digest }}
+    timeout-minutes: 40
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check out the exact merged commit
+        run: |
+          cp .github/check-bundled-codecs.py "$RUNNER_TEMP/"
+          git fetch --no-tags --depth=1 origin refs/heads/main
+          test "$(git rev-parse FETCH_HEAD)" = bfcfc6dccc66c58cd87e0506d2879c3b9f30e38a
+          git switch --detach FETCH_HEAD
+          test -z "$(git status --porcelain)"
+          git log -1 --format='%H %T %s'
+      - name: Prepare Apple Silicon tools
+        run: |
+          test "$(uname -m)" = arm64
+          sw_vers
+          xcodebuild -version
+          python3 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/pip" install uv==0.13.9 'cmake>=3.25,<4' ninja
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+          git clone --depth 1 --branch v3.8.0_build_66 --recurse-submodules --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/sdk"
+          test "$(git -C "$RUNNER_TEMP/sdk" rev-parse HEAD)" = 9fad9770f2ae8542ab1a548a68c1ad1ac690abe0
+      - name: Install exact runtime
+        run: |
+          uv venv --python 3.12.16 --managed-python .vst3-venv
+          uv pip install --only-binary :all: --python .vst3-venv/bin/python -r vst3/requirements.txt
+          uv pip check --python .vst3-venv/bin/python
+      - name: Build, ad-hoc sign and package
+        run: |
+          vst3/build.sh "$RUNNER_TEMP/sdk" .vst3-venv/bin/python > "$RUNNER_TEMP/build.log" 2>&1 || {
+            tail -60 "$RUNNER_TEMP/build.log"
+            grep -Ei 'error:|failed|not found|fatal:|Error |no such file|AssertionError|Error:' "$RUNNER_TEMP/build.log" | tail -8 | while read -r line; do echo "::error::${line:0:200}"; done
+            exit 1
+          }
+          vst3/package.sh vst3/build/VST3/Release/MANTICE.vst3 "$RUNNER_TEMP/MANTICE.zip"
+          ditto -x -k "$RUNNER_TEMP/MANTICE.zip" "$RUNNER_TEMP/verify"
+          bundle="$RUNNER_TEMP/verify/MANTICE.vst3"
+          codesign --verify --deep --strict --verbose=2 "$bundle"
+          lipo "$bundle/Contents/MacOS/MANTICE" -verify_arch arm64
+          shasum -a 256 "$RUNNER_TEMP/MANTICE.zip"
+          vtool -show-build "$bundle/Contents/MacOS/MANTICE"
+          diff -qr vst3/python-notices "$RUNNER_TEMP/verify/NOTICES/Python runtime"
+          test "$(find "$bundle/Contents/Resources/Mantice/presets" -name '*.yaml' | wc -l)" -eq 74
+          test -z "$(find "$bundle" -name '*.sqlite3' -o -name '.env')"
+          cmp LICENSE "$RUNNER_TEMP/verify/LICENSE"
+          diff -qr "$bundle/Contents/Resources/Notices" "$RUNNER_TEMP/verify/NOTICES"
+          python3 vst3/tools/verify_preset_assets.py "$bundle/Contents/Resources/Mantice"
+          echo "BUNDLE=$bundle" >> "$GITHUB_ENV"
+          echo "MANTICE_VST3_DATA=$RUNNER_TEMP/fixtures" >> "$GITHUB_ENV"
+      - name: Steinberg validator
+        run: vst3/build/bin/Release/validator "$BUNDLE"
+      - name: Audio, MIDI, automation and state recall
+        run: vst3/build/mantice_smoke "$BUNDLE"
+      - name: Editor and preset storage
+        run: vst3/build/mantice_smoke "$BUNDLE" --editor
+      - name: Check preset playback and notices
+        if: always() && env.BUNDLE != ''
+        run: .vst3-venv/bin/python -m unittest -v vst3.tests.test_worker vst3.tests.test_release_notices test_audio_rights
+      - name: Audit the extracted runtime and round-trip four audio formats
+        if: always() && env.BUNDLE != ''
+        run: |
+          runtime="$BUNDLE/Contents/Resources/Python"
+          "$runtime/bin/python3.12" -I -B "$RUNNER_TEMP/check-bundled-codecs.py"
+          find "$runtime" -type f \( -name '*.dylib' -o -name '*.so' \) -print0 | while IFS= read -r -d '' lib; do
+            lipo "$lib" -verify_arch arm64
+            otool -L "$lib" | tail -n +2 | awk '{print $1}' | grep -E '^/(Users/|opt/|usr/local/)' && { echo "::error::Nonportable runtime dependency in $(basename "$lib")"; exit 1; }
+            true
+          done
+      - name: Verify the shipped version, credentials policy and preview module
+        run: |
+          app="$BUNDLE/Contents/Resources/Mantice"
+          test -f "$app/engine/freesound.py"
+          test -z "$(find "$app/samples" -name '*.py' -o -name freesound_cache)"
+          cmp vst3/editor.js "$app/vst3/editor.js"
+          cmp engine/static/index.html "$app/engine/static/index.html"
+          grep -q '1.5.0' "$BUNDLE/Contents/Resources/moduleinfo.json"
+          python3 - <<'PYTHON'
+          import json, os, pathlib, ssl
+          import subprocess
+          runtime = pathlib.Path(os.environ['BUNDLE']) / 'Contents/Resources/Python'
+          subprocess.run([runtime / 'bin/python3.12', '-I', '-B', '-c',
+              'import ssl; assert ssl.create_default_context().cert_store_stats()["x509_ca"] > 0'], check=True)
+          PYTHON
+
+      - name: Check the release ZIP and record the digest
+        id: archive
+        run: |
+          name=MANTICE-VST3-1.5.0-macOS-arm64.zip
+          mv "$RUNNER_TEMP/MANTICE.zip" "$RUNNER_TEMP/$name"
+          unzip -tq "$RUNNER_TEMP/$name"
+          codesign --verify --deep --strict "$BUNDLE"
+          digest=$(shasum -a 256 "$RUNNER_TEMP/$name" | awk '{print $1}')
+          echo "Verified release ZIP SHA-256 $digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: mantice-150-arm64
+          path: ${{ runner.temp }}/MANTICE-VST3-1.5.0-macOS-arm64.zip
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+  attach:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: mantice-150-arm64
+      - name: Attach the verified ZIP to the existing unpublished draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ needs.verify.outputs.digest }}
+        run: |
+          set -euo pipefail
+          name=MANTICE-VST3-1.5.0-macOS-arm64.zip
+          test "$(sha256sum "$name" | awk '{print $1}')" = "$EXPECTED"
+          repo=bassimatte/mantice-vst3
+          test "$GITHUB_REPOSITORY" = "$repo"
+          release="repos/$repo/releases/505411389"
+          gh api "$release" | jq -e '.draft and .tag_name=="v1.5.0" and .target_commitish=="bfcfc6dccc66c58cd87e0506d2879c3b9f30e38a" and (.assets | length)==0'
+          gh api "https://uploads.github.com/$release/assets?name=$name" --method POST -H 'Content-Type: application/zip' --input "$name" |
+            jq -e --arg sha "sha256:$EXPECTED" --arg name "$name" '.digest==$sha and .state=="uploaded" and .name==$name'
