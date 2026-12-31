@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 40
     env:
       OPENBLAS_NUM_THREADS: "1"
@@ -85,4 +85,31 @@ jobs:
           runtime = pathlib.Path(os.environ['BUNDLE']) / 'Contents/Resources/Python'
           subprocess.run([runtime / 'bin/python3.12', '-I', '-B', '-c',
               'import ssl; assert ssl.create_default_context().cert_store_stats()["x509_ca"] > 0'], check=True)
+          PYTHON
+
+      - name: Check hosted CC0 search and preview formats in the extracted runtime
+        run: |
+          runtime="$BUNDLE/Contents/Resources/Python"
+          "$runtime/bin/python3.12" -I -B - <<'PYTHON'
+          import io, os, sys
+          from pathlib import Path
+          from urllib.request import build_opener
+          import soundfile
+          sys.path.insert(0,str(Path(os.environ["BUNDLE"])/"Contents/Resources/Mantice"))
+          from engine import freesound
+          assert not os.environ.get("FREESOUND_API_KEY")
+          assert os.environ["MANTICE_VST3_DATA"]
+          sounds = freesound.lookup("test", q="rain")
+          assert sounds and all(s["license"] == freesound.CC0 for s in sounds)
+          sound = min(sounds,key=lambda s:s["duration"])
+          item = freesound.lookup("test",sid=str(sound["id"]))
+          assert item == sound
+          url = item["preview_url"]
+          assert url.endswith("-hq.ogg")
+          for preview in (url, url[:-3]+"mp3"):
+              with build_opener(freesound.NoRedirect()).open(preview,timeout=25) as r:
+                  data = r.read(16 * 1024 * 1024)
+              with soundfile.SoundFile(io.BytesIO(data)) as f:
+                  assert len(f.read(4096)) > 0
+                  print("Decoded preview", f.format, f.samplerate, f.frames)
           PYTHON
