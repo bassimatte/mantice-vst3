@@ -18,6 +18,11 @@ def stage_notices(resources, sdk, python_home, packages):
     notices = resources / "Notices"
     notices.mkdir(exist_ok=True)
     shutil.copy2(ROOT / "LICENSE", notices / "Bassimat Software License.txt")
+    codecs = ROOT / "docs/browser-audio/codecs"
+    shutil.copy2(codecs / "encoder-source.tar.gz", notices)
+    for item in ("NATIVE-CODECS.md", "native-sources.tar.gz", "requirements.txt"):
+        shutil.copy2(ROOT / "vst3" / item, notices / item)
+    shutil.copy2(ROOT / "AUDIO-CREDITS.md", notices / "AUDIO-CREDITS.md")
     shutil.copy2(ROOT / "vst3/THIRD_PARTY_NOTICES.md", notices / "Third-party notices.md")
     shutil.copy2(sdk / "LICENSE.txt", notices / "Steinberg VST3 SDK.txt")
     shutil.copy2(ROOT / "docs/browser-audio/codecs/NOTICES.txt", notices / "Browser codec notices.txt")
@@ -25,6 +30,11 @@ def stage_notices(resources, sdk, python_home, packages):
     if not license_file.is_file():
         raise ValueError(f"Missing CPython license: {license_file}")
     shutil.copy2(license_file, notices / "CPython.txt")
+
+    components = notices / "Python runtime"
+    if components.exists():
+        shutil.rmtree(components)
+    copy_tree(ROOT / "vst3/python-notices", components)
 
     package_notices = notices / "Python packages"
     if package_notices.exists():
@@ -88,13 +98,17 @@ def stage(bundle, sdk, site, signing_identity):
     if missing := requirements - installed:
         raise ValueError("Missing runtime packages: " + ", ".join(sorted(missing)))
 
-    for relative in ("engine", "presets", "samples", "shared", "documentation/browser_audio_reference",
+    # Keep the audio assets referenced by older DAW projects without bundling the public presets.
+    for relative in ("engine", "presets", "samples", "shared/wavetables", "documentation/browser_audio_reference",
                      "docs/browser-audio/codecs"):
-        copy_tree(ROOT / relative, application / relative)
+        # Do not distribute local imports, cached downloads or acquisition scripts.
+        exclusions = ("*.py", "freesound_cache", "local") if relative == "samples" else ()
+        copy_tree(ROOT / relative, application / relative, exclusions)
     (application / "vst3").mkdir(parents=True)
     for source in (ROOT / "vst3").iterdir():
         if source.suffix in (".py", ".js", ".def") and source.name != "stage.py":
             shutil.copy2(source, application / "vst3" / source.name)
+    shutil.copy2(ROOT / "AUDIO-CREDITS.md", application / "AUDIO-CREDITS.md")
     shutil.copy2(ROOT / "README.md", application / "README.md")
     shutil.copy2(ROOT / "LICENSE", application / "LICENSE")
     if (resources / "moduleinfo.json").is_file():

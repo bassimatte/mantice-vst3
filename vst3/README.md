@@ -28,9 +28,11 @@ The host can control layer tuning, levels, filters and filter LFOs, spatial moti
 
 Layer mappings follow numbered slots for up to 24 layers. An empty slot has no sound to control, and engine-specific parameters apply when the slot uses that synthesis engine. Host values override MANTICE's internal automation for the same control and are applied at the worker's 512-sample block rate. MANTICE keeps the current host values with the DAW project. The underlying preset still has its own settings and automation curves.
 
-## Community presets
+## My Presets
 
-Open **Presets → Gallery** to see the bundled library or the latest offline cache immediately. Each time you open it, MANTICE checks the original public catalog on GitHub in the background. Use **Refresh presets** to check manually. **Last refreshed** shows the last successful check in local time, even when the catalog was already current. When MANTICE cannot reach GitHub, the Gallery shows **Offline** and keeps the cached or bundled presets available. A refresh downloads new or changed presets and their available audio assets. Sync does not send any edits or project data to GitHub. It also leaves patches in existing DAW projects as saved. When a preset references an unavailable external granular sample, it uses the bundled singing bowl; the gallery reports these substitutions.
+Choose **Presets → Save Preset**, name the patch, and save it. Your patches appear under **My Presets** in the sidebar and are available across DAW projects on the same Mac. For an existing patch, choose **Update Preset** to replace it or **Save as New** to keep both versions. Saved presets include the patch settings, seed, automation curves, and referenced imported audio. Save the DAW project to keep its complete session, including host mappings and Journeys.
+
+The personal preset library lives at `~/Library/Application Support/MANTICE VST3/Library/My Presets.sqlite3`. Existing projects continue to play with the patches and audio they saved, including patches originally loaded from the community Gallery.
 
 MANTICE reports 4,096 samples of processing latency for host compensation. The bundle is ad-hoc signed for local testing. The release was built and verified on Apple Silicon macOS.
 
@@ -71,6 +73,6 @@ MANTICE_VST3_DATA="$test_data" vst3/build/mantice_smoke "$bundle" --editor
 .vst3-venv/bin/python -m unittest vst3.tests.test_worker
 ```
 
-The VST3 callback uses a preallocated queue to communicate with a private DSP worker. The editor is a Cocoa WebKit view serving bundled MANTICE controls over an instance-local loopback endpoint. Preset generation and mutation run in a separate process. Community refresh runs outside the audio callback.
+The VST3 callback uses a preallocated queue to communicate with a private DSP worker. The editor is a Cocoa WebKit view serving bundled MANTICE controls over an instance-local loopback endpoint. Preset generation and mutation run in a separate process.
 
 Synced with MANTICE main at `fb1ec00f1a4cf3e88aeddf28c2074eeda4b27c74`. Original MANTICE by Matteo Bassi. [Upstream source](https://github.com/bassimatte/mantice)

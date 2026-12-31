@@ -13,6 +13,7 @@ import tempfile
 import unittest
 from unittest import mock
 from urllib.error import HTTPError, URLError
+from urllib.parse import quote
 from urllib.request import build_opener, HTTPCookieProcessor, Request
 
 import numpy as np
@@ -56,7 +57,7 @@ class WorkerTests(unittest.TestCase):
                             break
                     self.assertGreater(peak, 1e-5)
 
-    def test_community_library(self):
+    def test_legacy_community_patches_still_play_from_project_state(self):
         from vst3.program import Program, ROOT
         from engine import web_server as web
         paths = sorted((ROOT / "shared").glob("*.yaml"))
@@ -196,7 +197,8 @@ class WorkerTests(unittest.TestCase):
 
                 params = json.loads(request("/vst3/current"))["params"]
                 presets = json.loads(request("/api/presets"))
-                self.assertGreaterEqual(len(presets), 128)
+                self.assertGreaterEqual(len(presets), 74)
+                self.assertTrue(all(entry["source"] == "official" for entry in presets))
                 self.assertTrue(json.loads(request("/api/generate", {"mood": "massive", "seed": 9}))["ok"])
                 self.assertTrue(json.loads(request("/api/mutate", {"params": params, "amount": 0.25}))["ok"])
                 wav = io.BytesIO()
@@ -204,9 +206,10 @@ class WorkerTests(unittest.TestCase):
                 imported = json.loads(request("/api/wavetables/import", payload=wav.getvalue(),
                                               headers={"Content-Type": "audio/wav", "X-Filename": "Fixture.wav"}))
                 self.assertTrue(imported["ok"], imported)
-                packed = json.loads(request("/vst3/pack", {"params": {
-                    **params, "layers": [{**params["layers"][0], "type": "wavetable", "wavetable_source": imported["source"]}]
-                }}))
+                patch = {**params, "layers": [
+                    {**params["layers"][0], "type": "wavetable", "wavetable_source": imported["source"]}
+                ]}
+                packed = json.loads(request("/vst3/pack", {"params": patch}))
                 self.assertIn(imported["source"], packed["assets"])
                 failed, controls = send(b"S", json.dumps(packed).encode())
                 self.assertFalse(failed, controls)
@@ -216,16 +219,33 @@ class WorkerTests(unittest.TestCase):
                 self.assertFalse(failed, raw)
                 self.assertEqual(len(raw), 4196)
                 self.assertGreater(np.max(np.abs(np.frombuffer(raw[:4096], "<f4"))), 0.01)
-                gallery = json.loads(request("/api/gallery"))
-                self.assertTrue(gallery["ok"])
-                self.assertIsNone(gallery["synced_at"])
-                self.assertGreaterEqual(len(gallery["presets"]), 58)
-                first_id = gallery["presets"][0]["id"]
-                community_patch = json.loads(request("/api/load-shared?id=" + first_id))
-                self.assertTrue(community_patch["ok"])
-                for path in ("/api/share", "/api/rename-shared", "/api/gallery/play", "/vst3/render", "/vst3/render-journey"):
+                entry = {"name": "  Brass & Glass  ", "params": patch, "seed": 17, "seedLocked": True}
+                saved = json.loads(request("/vst3/my-presets", entry))
+                self.assertTrue(saved["ok"], saved)
+                saved_path = saved["preset"]["path"]
+                self.assertEqual(saved["preset"]["name"], "Brass & Glass")
+                self.assertIn(saved["preset"], json.loads(request("/vst3/my-presets"))["presets"])
+                imported_file = Path(os.environ["MANTICE_SAMPLE_DIR"]) / imported["source"]
+                original_audio = imported_file.read_bytes()
+                imported_file.unlink()
+                restored = json.loads(request("/api/preset/load?path=" + quote(saved_path)))
+                self.assertTrue(restored["saved"])
+                self.assertEqual((restored["seed"], restored["seedLocked"]), (17, True))
+                self.assertEqual(restored["params"], {**patch, "name": "Brass & Glass"})
+                self.assertEqual(imported_file.read_bytes(), original_audio)
+
+                saved = json.loads(request("/vst3/my-presets", {**entry, "name": "Updated", "path": saved_path}))
+                self.assertEqual(saved["preset"]["path"], saved_path)
+                self.assertEqual(json.loads(request("/vst3/my-presets"))["presets"], [saved["preset"]])
+                self.assertFalse(json.loads(request("/vst3/my-presets", {**entry, "path": presets[0]["path"]}))["ok"])
+                self.assertFalse(json.loads(request("/api/preset/load?path=" + quote(saved_path + "/")))["ok"])
+                for path, data in (
+                    ("/api/gallery", None), ("/api/load-shared?id=test", None),
+                    ("/vst3/community/refresh", b"{}"), ("/api/share", b"{}"), ("/api/rename-shared", b"{}"),
+                    ("/api/gallery/play", b"{}"), ("/vst3/render", b"{}"), ("/vst3/render-journey", b"{}"),
+                ):
                     with self.subTest(path=path), self.assertRaises(HTTPError) as disabled:
-                        opener.open(Request(origin + path, data=b"{}", headers={"Origin": origin}))
+                        opener.open(Request(origin + path, data=data, headers={"Origin": origin}))
                     self.assertEqual(disabled.exception.code, 404)
             finally:
                 worker.stdin.close()

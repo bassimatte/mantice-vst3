@@ -279,7 +279,7 @@ bool waitForEditor(WKWebView* web, NSString* expression) {
     return false;
 }
 
-void testEditor(Host& host, bool refreshCommunity) {
+void testEditor(Host& host) {
     [NSApplication sharedApplication];
     auto edits = owned(new HostEdits);
     require(host.controller->setComponentHandler(edits) == kResultOk, "The editor did not accept host edit callbacks");
@@ -377,82 +377,42 @@ void testEditor(Host& host, bool refreshCommunity) {
     require(waitForEditor(web, @"['connection-overlay','btn-share','btn-render-files','btn-support-settings','btn-problem',"
         "'btn-first-guide','btn-deep-guide','btn-files','export-support'].every(id=>!document.getElementById(id)?.getClientRects().length)"),
             "Website-only controls are visible inside the plug-in");
-    evaluate(web, @"window.galleryRefreshCount = 0;"
-        "window.galleryLastRefresh = () => document.getElementById('vst3-community-last-refresh').textContent;"
-        "window.galleryIsOffline = () => !document.getElementById('vst3-community-offline').hidden;"
-        "const nativeFetch = window.fetch.bind(window);"
-        "window.galleryResponse = (value, status = 200) => new Response(JSON.stringify(value),"
-        "  {status, headers:{'Content-Type':'application/json'}});"
-        "window.fetch = (url, options) => {"
-        "  if (url === '/api/gallery' && window.galleryFixtureTime)"
-        "    return nativeFetch(url, options).then(response => response.json()).then(catalog =>"
-        "      window.galleryResponse({...catalog, synced_at: window.galleryFixtureTime}));"
-        "  if (url !== '/vst3/community/refresh') return nativeFetch(url, options);"
-        "  window.galleryRefreshCount++;"
-        "  return window.testLiveGallery ? nativeFetch(url, options)"
-        "    : new Promise(resolve => { window.completeGalleryRefresh = resolve; });"
-        "};");
-    if (refreshCommunity)
-        evaluate(web, @"window.testLiveGallery = true");
+    require(waitForEditor(web, @"!document.querySelector('.preset-item[data-id]')"
+        " && !document.getElementById('btn-gallery')?.getClientRects().length"
+        " && document.querySelector('#my-presets summary')?.textContent === 'My Presets'"),
+            "The Studio contained community presets or did not contain My Presets");
+    evaluate(web, @"document.getElementById('btn-hamburger').click()");
+    require(waitForEditor(web, @"document.getElementById('btn-save-preset').getBoundingClientRect().width > 0"),
+            "The Studio Presets menu did not expose Save Preset at minimum width");
+    evaluate(web, @"document.getElementById('btn-save-preset').click();"
+        "document.getElementById('save-preset-name').value = 'My smoke preset <1>';"
+        "document.getElementById('confirm-save-preset').click()");
+    require(waitForEditor(web, @"!document.getElementById('save-preset-dialog').open"
+        " && document.querySelector('#my-presets .preset-item.active')?.textContent === 'My smoke preset <1>'"),
+            "Saving did not put the patch in My Presets");
     evaluate(web, @"document.getElementById('btn-hamburger').click();"
-        "document.getElementById('mobile-preset-actions').open = true");
-    require(waitForEditor(web, @"document.getElementById('btn-gallery').getBoundingClientRect().width > 0"),
-            "The Studio Presets menu did not expose the Gallery at minimum width");
-    evaluate(web, @"document.getElementById('btn-gallery').click()");
-    require(waitForEditor(web, @"window.galleryRefreshCount === 1 && document.querySelectorAll('.gallery-card').length >= 58"
-        " && !document.querySelector('[data-gallery-plays]')"
-        " && document.getElementById('vst3-refresh-community').getBoundingClientRect().width > 0"),
-            "The offline gallery did not render and start an automatic refresh on open");
+        "document.getElementById('btn-save-preset').click();"
+        "document.getElementById('save-preset-name').value = 'Updated smoke preset';"
+        "document.getElementById('update-saved-preset').click()");
+    require(waitForEditor(web, @"!document.getElementById('save-preset-dialog').open"
+        " && document.querySelector('#my-presets .preset-item.active')?.textContent === 'Updated smoke preset'"
+        " && !Array.from(document.querySelectorAll('#my-presets .preset-item')).some(el => el.textContent === 'My smoke preset <1>')"),
+            "Updating a saved preset did not replace its previous version");
+    evaluate(web, @"window.libraryReloadTest = true; true");
+    [web reload];
+    require(waitForEditor(web, @"!window.libraryReloadTest"
+        " && Array.from(document.querySelectorAll('#my-presets .preset-item')).some(el => el.textContent === 'Updated smoke preset')"),
+            "My Presets did not load when the editor reopened");
+    evaluate(web, @"document.getElementById('btn-hamburger').click();"
+        "document.querySelector('[data-path$=\"/Harmonic Lantern.yaml\"]').click()");
+    require(waitForEditor(web, @"currentParams.name === 'Harmonic Lantern'"), "Could not switch to a factory preset");
+    evaluate(web, @"document.getElementById('btn-hamburger').click();"
+        "Array.from(document.querySelectorAll('#my-presets .preset-item')).find(el => el.textContent === 'Updated smoke preset').click()");
+    require(waitForEditor(web, @"currentParams.name === 'Updated smoke preset' && currentPresetPath.startsWith('my-presets/')"),
+            "Could not recall a saved preset from My Presets");
 
-    if (!refreshCommunity) {
-        evaluate(web, @"document.getElementById('gallery-close').click(); document.getElementById('btn-gallery').click()");
-        require(waitForEditor(web, @"window.galleryRefreshCount === 1 && document.getElementById('vst3-refresh-community').disabled"),
-                "Reopening did not reuse the pending check");
-        require(waitForEditor(web, @"window.galleryLastRefresh() === 'Last refreshed: Never' && !window.galleryIsOffline()"),
-                "The Gallery claimed a successful refresh or went offline before the first check finished");
-        evaluate(web, @"window.completeGalleryRefresh(window.galleryResponse({ok:false,offline:true}, 503))");
-        require(waitForEditor(web, @"window.galleryIsOffline() && window.galleryLastRefresh() === 'Last refreshed: Never'"
-            " && document.getElementById('vst3-community-message').textContent === 'Showing bundled presets.'"
-            " && !document.getElementById('vst3-refresh-community').disabled"
-            " && document.querySelectorAll('.gallery-card').length >= 58"),
-                "An offline refresh erased the local catalog or disabled retries");
-    } else {
-        require(waitForEditor(web, @"window.galleryLastRefresh() !== 'Last refreshed: Never' && !window.galleryIsOffline()"
-            " && !document.getElementById('vst3-refresh-community').disabled"),
-                "Opening the Gallery did not synchronize the public catalog");
-    }
-
-    evaluate(web, @"document.getElementById('vst3-refresh-community').click()");
-    require(waitForEditor(web, @"window.galleryRefreshCount === 2"), "The manual refresh button did not check again");
-    if (!refreshCommunity) {
-        evaluate(web, @"window.galleryFixtureTime = '2026-01-01T12:00:00Z';"
-            "fetch('/api/gallery').then(r=>r.json()).then(catalog=>{"
-            "  window.completeGalleryRefresh(window.galleryResponse(catalog));"
-            "});");
-    }
-    require(waitForEditor(web, @"!window.galleryIsOffline() && (window.galleryFixtureTime"
-        " ? window.galleryLastRefresh() === 'Last refreshed: ' + new Date(window.galleryFixtureTime).toLocaleString()"
-        " : window.galleryLastRefresh() !== 'Last refreshed: Never')"
-        " && !document.getElementById('vst3-refresh-community').disabled && currentParams.name === 'Smoke Test Patch'"),
-            "Manual refresh did not update the status or changed the current patch");
-    evaluate(web, @"window.galleryVerifiedTime = window.galleryLastRefresh()");
-    evaluate(web, @"document.getElementById('gallery-close').click(); document.getElementById('btn-gallery').click()");
-    require(waitForEditor(web, @"window.galleryRefreshCount === 3"), "Opening the Gallery again did not start a fresh check");
-    if (!refreshCommunity) {
-        evaluate(web, @"window.completeGalleryRefresh(window.galleryResponse({ok:false,offline:true}, 503))");
-        require(waitForEditor(web, @"window.galleryIsOffline() && window.galleryLastRefresh() === window.galleryVerifiedTime"
-            " && document.getElementById('vst3-community-message').textContent === 'Showing cached presets.'"
-            " && document.querySelectorAll('.gallery-card').length >= 58"),
-                "Going offline after a refresh did not retain the cache and last refresh time");
-        evaluate(web, @"document.getElementById('vst3-refresh-community').click()");
-        require(waitForEditor(web, @"window.galleryRefreshCount === 4"), "The Gallery did not retry after going offline");
-        evaluate(web, @"window.completeGalleryRefresh(window.galleryResponse({ok:false,error:'GitHub rate limit'}, 502))");
-        require(waitForEditor(web, @"!window.galleryIsOffline() && window.galleryLastRefresh() === window.galleryVerifiedTime"
-            " && document.getElementById('vst3-community-message').textContent === 'GitHub rate limit'"),
-                "A GitHub response error was treated as a successful check or as offline");
-    }
-    evaluate(web, @"document.getElementById('gallery-close').click();"
-        "activeLayerIdx = 0; showLayerParams(currentParams.layers[0]);"
+    edits->began = edits->ended = false;
+    evaluate(web, @        "activeLayerIdx = 0; showLayerParams(currentParams.layers[0]);"
         "document.querySelector('[data-subtab=filter]').click();"
         "const cutoff = document.getElementById('lp-filter_cutoff');"
         "cutoff.value = 2300; cutoff.dispatchEvent(new Event('input',{bubbles:true}));");
@@ -495,17 +455,17 @@ void testEditor(Host& host, bool refreshCommunity) {
     require(view->removed() == kResultOk, "Editor did not detach");
     host.controller->setComponentHandler(nullptr);
     [window orderOut:nil];
-    std::cout << "Editor verified the Studio playback, factory Journey, host automation, visualizer, state, and community gallery\n";
+    std::cout << "Editor verified the Studio playback, factory Journey, host automation, visualizer, state, and My Presets\n";
 }
 }
 
 int main(int argc, char** argv) {
     @autoreleasepool {
         try {
-            require(argc >= 2, "Usage: mantice_smoke <MANTICE.vst3> [--editor [--community]]");
+            require(argc >= 2, "Usage: mantice_smoke <MANTICE.vst3> [--editor]");
             Host host(argv[1]);
             if (argc > 2) {
-                testEditor(host, argc > 3 && std::string(argv[3]) == "--community");
+                testEditor(host);
                 return 0;
             }
             const auto delay = host.processor->getLatencySamples();
